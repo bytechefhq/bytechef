@@ -2,6 +2,7 @@ import {type BytechefClient, createBytechefClient} from '../core/client';
 import type {BytechefClientOptions} from '../core/config';
 import {BytechefAppError} from '../core/errors';
 import {isSameState} from '../core/pkce';
+import {NO_ACCESS_MESSAGE} from '../files/fileTexts';
 import {isCrossSite} from './sameOrigin';
 import {createSessionStore, normalizeBasePath, safeReturnPath, type SessionStoreI} from './session';
 import {rememberSignOut} from './signedOutSessions';
@@ -185,7 +186,7 @@ export function callbackHandler(options: BytechefAuthOptionsI = {}): AuthRouteHa
 
         if (parameters.has('error')) {
             return parameters.get('error') === 'access_denied'
-                ? textResponse(403, 'You do not have access to this app.', cleared)
+                ? textResponse(403, NO_ACCESS_MESSAGE, cleared)
                 : textResponse(400, START_AGAIN, cleared);
         }
 
@@ -226,7 +227,7 @@ async function readRefreshToken(store: SessionStoreI, request: Request): Promise
 /**
  * `POST <basePath>/logout`: clears the session cookie and sends the browser to `/` (303). A GET answers 405 and a
  * cross-site POST 403, so a link or a form on another site cannot sign the user out. An answer of the same process that is
- * still on its way does not bring the session back; one of another process can.
+ * still on its way does not bring the session back.
  *
  * This only forgets the session in this browser. ByteChef offers an app no token revocation endpoint, so the access
  * and refresh tokens the cookie held stay valid until they expire (the access token after minutes, the refresh token

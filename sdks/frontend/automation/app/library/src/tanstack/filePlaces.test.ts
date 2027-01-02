@@ -57,6 +57,36 @@ describe('createFilePlaces', () => {
     });
 });
 
+describe('holdReadPlace', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({toFake: ['clearTimeout', 'setTimeout']});
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('ends a read with TIMEOUT after two minutes', () => {
+        const free = vi.fn<() => void>();
+        const {signal} = holdReadPlace(free, new AbortController().signal);
+
+        vi.advanceTimersByTime(READ_TIME_MS);
+
+        expect(signal.reason).toMatchObject({code: 'TIMEOUT'});
+        expect(free).toHaveBeenCalledOnce();
+    });
+
+    it('does not call a browser that goes away a timeout', () => {
+        const controller = new AbortController();
+        const {signal} = holdReadPlace(vi.fn<() => void>(), controller.signal);
+
+        controller.abort();
+
+        expect(signal.aborted).toBe(true);
+        expect(signal.reason).not.toHaveProperty('code', 'TIMEOUT');
+    });
+});
+
 describe('streamFile', () => {
     const FILE = new Uint8Array(PIECE_BYTES * 20 + 5).map((_byte, index) => index % 251);
 

@@ -9,14 +9,24 @@ const actions500 = flags.includes('--actions-500');
 const noClient = flags.includes('--no-client');
 const userAuthModeFlag = flags.find((flag) => flag.startsWith('--user-auth-mode='));
 const userAuthMode = userAuthModeFlag ? userAuthModeFlag.slice('--user-auth-mode='.length) : 'NONE';
+const accessTokenSecondsFlag = flags.find((flag) => flag.startsWith('--access-token-seconds='));
+const accessTokenSeconds = accessTokenSecondsFlag
+    ? Number(accessTokenSecondsFlag.slice('--access-token-seconds='.length))
+    : 300;
 const CLIENT_ID = 'app-mock-client';
 const USER_TOKEN_HEADER = 'x-bytechef-user-token';
-const ACCESS_TOKEN_SECONDS = 300;
+const FILE_COLUMN = 'document';
+const FILE_TABLE_PATH = '/api/app/v1/tables/contacts';
+const MAX_FILE_SIZE_BYTES = 7 * 1024 * 1024;
 const requests = [];
 const pendingCodes = new Map();
 const accessTokens = new Set();
 const refreshTokens = new Set();
 const issued = [];
+const uploads = [];
+const reads = [];
+
+let storedFile = {bytes: Buffer.from('<!doctype html><script>alert(1)</script>'), name: 'stored.png'};
 
 const USER = {
     email: 'ada@example.com',
@@ -66,22 +76,93 @@ function appContext() {
         configuration: {},
         environment: 'DEVELOPMENT',
         issuer: signInOn ? origin() : null,
+        maxFileSizeBytes: MAX_FILE_SIZE_BYTES,
         tokenEndpoint: signInOn ? `${origin()}/oauth2/token` : null,
         userAuthMode,
     };
 }
 
-function readBody(request) {
-    return new Promise((resolveBody, reject) => {
-        let body = '';
+function readBytes(request) {
+    return new Promise((resolveBytes, reject) => {
+        const chunks = [];
 
-        request.setEncoding('utf8');
-        request.on('data', (chunk) => {
-            body += chunk;
-        });
-        request.once('end', () => resolveBody(body));
+        request.on('data', (chunk) => chunks.push(chunk));
+        request.once('end', () => resolveBytes(Buffer.concat(chunks)));
         request.once('error', reject);
     });
+}
+
+async function readBody(request) {
+    return (await readBytes(request)).toString('utf8');
+}
+
+function hasUserToken(request) {
+    return accessTokens.has(request.headers[USER_TOKEN_HEADER]);
+}
+
+async function keepUpload(request, url, response) {
+    const bytes = await readBytes(request);
+
+    if (!hasUserToken(request)) {
+        sendJson(response, 401, {code: 'APP_USER_REQUIRED', message: 'No user token'});
+
+        return;
+    }
+
+    if (url.searchParams.get('column') !== FILE_COLUMN) {
+        sendJson(response, 404, {code: 'APP_TABLE_COLUMN_NOT_FOUND', message: 'Unknown column'});
+
+        return;
+    }
+
+    const name = decodeURIComponent(request.headers['x-bytechef-file-name'] ?? '');
+
+    storedFile = {bytes, name};
+    uploads.push({
+        authorization: request.headers.authorization,
+        bytes: bytes.toString('base64'),
+        contentType: request.headers['content-type'] ?? null,
+        name,
+        url: request.url,
+        userToken: request.headers[USER_TOKEN_HEADER],
+    });
+
+    sendJson(response, 201, {
+        isPicture: false,
+        name,
+        size: bytes.length,
+        type: 'text/html',
+        uploadId: `mock-upload-${uploads.length}`,
+    });
+}
+
+async function sendFile(request, response) {
+    const {column, purpose, rowId} = JSON.parse(await readBody(request));
+
+    reads.push({
+        authorization: request.headers.authorization,
+        column,
+        purpose,
+        rowId,
+        url: request.url,
+        userToken: request.headers[USER_TOKEN_HEADER] ?? null,
+    });
+
+    if (column !== FILE_COLUMN) {
+        sendJson(response, 404, {code: 'APP_FILE_NOT_FOUND', message: 'The file does not exist'});
+
+        return;
+    }
+
+    response.writeHead(200, {
+        'cache-control': 'no-store',
+        'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(storedFile.name)}`,
+        'content-security-policy': "default-src 'none'; sandbox",
+        'content-type': 'text/html',
+        'cross-origin-resource-policy': 'same-origin',
+        'x-content-type-options': 'nosniff',
+    });
+    response.end(storedFile.bytes);
 }
 
 function oauthError(response, error) {
@@ -136,7 +217,7 @@ function issueTokens(response) {
 
     sendJson(response, 200, {
         access_token: accessToken,
-        expires_in: ACCESS_TOKEN_SECONDS,
+        expires_in: accessTokenSeconds,
         refresh_token: refreshToken,
         scope: 'openid profile app:use',
         token_type: 'Bearer',
@@ -218,6 +299,18 @@ const server = createServer(async (request, response) => {
         return;
     }
 
+    if (request.url === '/__reads') {
+        sendJson(response, 200, reads);
+
+        return;
+    }
+
+    if (request.url === '/__uploads') {
+        sendJson(response, 200, uploads);
+
+        return;
+    }
+
     requests.push({
         authorization: request.headers.authorization ?? null,
         method: request.method,
@@ -241,6 +334,18 @@ const server = createServer(async (request, response) => {
 
     if (!authorization.startsWith('Bearer ') || authorization === 'Bearer ') {
         sendJson(response, 401, {code: 'APP_UNAUTHORIZED', message: 'Missing app key'});
+
+        return;
+    }
+
+    if (request.method === 'POST' && url.pathname === `${FILE_TABLE_PATH}/uploads`) {
+        await keepUpload(request, url, response);
+
+        return;
+    }
+
+    if (request.method === 'POST' && url.pathname === `${FILE_TABLE_PATH}/files`) {
+        await sendFile(request, response);
 
         return;
     }

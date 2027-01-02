@@ -318,7 +318,7 @@ Both are in the app-facing OpenAPI (`AppContextApiController`, `AppExecutionFaca
 - `GET /context` needs only the key. It returns app id and name, instance id and name, environment,
   `configuration`, `userAuthMode`, and the sign-in settings `issuer`, `clientId`, `authorizationEndpoint` and
   `tokenEndpoint`. The four settings are null while the instance has no client; the endpoints are also null when the
-  authorization server is off.
+  authorization server is off. `maxFileSizeBytes` is the largest file ByteChef takes, 0 when uploads are off.
 - `GET /me` needs a user token and answers 401 `APP_USER_REQUIRED` without one, whatever the mode. It returns the
   user's `id`, `login`, `firstName`, `lastName`, `email`, `workspaceRole` (the built-in role name in the instance's
   environment, null for a custom role or none) and `scopes` (the ones of `APP_VIEW`, `APP_USE`, `APP_DEPLOY`,
@@ -651,10 +651,13 @@ below are in `client/src/app-runtime`.
 | `frame/files/createSavedFiles.ts`, `fileRequests.ts` | The click on a `FileButton`; the number of each request |
 | `frame/files/createPlaces.ts`, `frame/budgets.ts` | 50 file fields and 500 pictures, icons included, at once |
 | `viewer/fileTransfers.ts` | Takes the requests of the frame and gives each one answer |
-| `shared/readPictureFile.ts`, `pictureHeader.ts`, `preparePicture.ts` | Reads the format, refuses or redraws a picture. `AppIconField` uses them too |
+| `shared/readPictureFile.ts`, `pictureHeader.ts`, `preparePicture.ts`, `prepareFile.ts` | Reads the format, refuses or redraws a picture. `AppIconField` uses the first three too |
+| `shared/fileChecks.ts`, `fileMessages.ts`, `fileNames.ts`, `pictureSize.ts`, `timeLimit.ts` | Sizes and their texts, the texts of a field that holds a save, cleaned names, the size of a redrawn picture, time limits |
 | `viewer/uploadSender.ts`, `fileReader.ts`, `fileErrors.ts` | `/uploads` and `/files`, with the session of the person |
 | `viewer/SaveBar.tsx`, `downloadFile.ts` | The bar for a stored file, its name and its bytes |
 
+- **The App SDK has a copy** of these nine files of `shared` (**SDK**). After a change, run `npm run generate:pictures` in
+  `sdks/frontend/automation/app/library`; `shared/tests/sdkCopies.test.ts` fails until then.
 - **Choosing.** Only a `change` that the browser marks as trusted counts. The frame takes the `File`, empties the field at
   once and passes the `File` to the viewer. For 500 ms after the app moved the focus to the field, a click or key opens
   nothing. The frame cancels every drag, drop and paste of files (`frame/events.ts`). An app still can't make an
@@ -923,7 +926,7 @@ create the column, with a new table or later. Only apps add files: `AppTableExec
 |---|---|---|
 | A person on the data table page | See name and size, save the file, clear the cell, see the space used | Add a file |
 | A workflow, the public API, the tools | Read `{id, name, size, type, isPicture}`, clear the cell of a row they update or upsert | Add a file, read its content |
-| A standalone app | Upload, save in a row, read and clear files, with `uploadFile` and `getFile` of the SDK (`tables.own`, `tables.all`) or over the API with its key | Let a browser upload or read without code of its own |
+| A standalone app | Upload, save in a row, read and clear files. From its server with `uploadFile` and `getFile` of the SDK (`tables.own`, `tables.all`) or over the API with its key; from the browser through the file routes of the SDK, with ready components in the template (**SDK**, **Template**) | |
 | An app run by ByteChef | Upload, save in a row, show, offer and clear files with `FileInput`, `Picture` and `FileButton`, when its need lists the column (**Files of apps run by ByteChef**). It gets the column from a plan of the assistant or from a person in the needs | |
 
 - **Creating and clearing need `DATA_TABLE_EDIT`** (a new table `DATA_TABLE_CREATE`), reading and saving `DATA_TABLE_VIEW`.
@@ -2739,8 +2742,9 @@ Design: the "Revision 2026-11-30" section of `docs/superpowers/specs/2026-10-08-
 
 `@bytechef/app` lives in `sdks/frontend/automation/app/` (npm workspace: `library/` is the package, `test-app/` a
 minimal TanStack Start app). Design: `docs/superpowers/specs/2026-10-06-apps-workflows-and-sdk-design.md`, "Design —
-B. SDK". Four entry points: `.` (core client, no runtime dependencies), `./tanstack-start` (middleware, sign-in handlers,
-handlers, validators, types), `./tanstack-start/server-fns` (the eleven ready-made server functions, nothing else) and `./ai-sdk`.
+B. SDK". Five entry points: `.` (core client, no runtime dependencies), `./tanstack-start` (middleware, sign-in handlers,
+file handlers, handlers, validators, types), `./tanstack-start/server-fns` (the eleven ready-made server functions, nothing
+else), `./ai-sdk` and `./files` (the browser's part of the file routes, no React and no secrets).
 
 - **`./tanstack-start` must never reach a `createServerFn` call.** Start registers every server function declared in
   a module the app imports, used or not: when the nine lived in `./tanstack-start`, importing only
@@ -2780,6 +2784,43 @@ handlers, validators, types), `./tanstack-start/server-fns` (the eleven ready-ma
   free at once, and gives a `Response` with six headers; one without `attachment`, `nosniff` or a policy is
   `INVALID_RESPONSE`. Both wait 130 seconds, or `timeoutMs` when that is longer. `insert` and `update` shorten a whole
   upload answer to `{uploadId}`.
+- **File routes** (`src/tanstack/fileHandlers.ts`): `fileLimitHandler`, `uploadFileHandler` and `readFileHandler` take
+  `{appUrl?, columns, maxFileSizeBytes?}` and are mounted by the app at `/api/files/uploads` (GET, POST) and
+  `/api/files/content` (POST).
+  - **Closed by default.** Only a listed `{tableKey, column}` answers, everything else is 404 `APP_FILE_NOT_FOUND`.
+    `rows: 'all'` needs `mayRead`, because ByteChef opens every row the app may read; `everyRow` is the written form of
+    "all rows". Only `true` opens a file. `visitors: true` lets people read without a sign-in, uploads always need a person.
+    A mistake in the list throws when the handler is made. Outside of production an upload into a closed column, a
+    read of a column that isn't listed and an empty list are logged once, without the file's name or the person.
+  - **Order.** The origin, the column, the person, the type, the announced size and the name are checked before the body of an
+    upload is read.
+  - **Errors of `mayRead`:** only `APP_CALL_LIMIT_EXCEEDED` and `APP_USER_TOKEN_INVALID` pass through, everything else is
+    502 `FILE_SERVICE_FAILED`.
+  - **Log.** A failed call logs the table key and the column of the list and the filtered code or name of the error, never the
+    person, the row, the file or a text of ByteChef. Outside of production an error of `mayRead` that is no
+    `BytechefAppError` is logged whole. A body that breaks off is logged only while the browser is still there: when it
+    leaves, srvx has already aborted the request.
+  - **Origin.** Both `POST`s take only the app's own origin (`appUrl`, else that of the request), else 403
+    `ORIGIN_NOT_ALLOWED`. A request with neither `Origin` nor `Sec-Fetch-Site` is refused too, unlike a sign-out. The first
+    refusal without `appUrl` is logged once, and so is one of the app's own page whose address is not `appUrl`.
+  - **Places** (`filePlaces.ts`), per process: 10 uploads (2 per person), 20 reads (4 per person, 12 for all visitors
+    together), else 429. A read holds its place for at most 2 minutes, and 20 seconds without progress. The 2 minutes end
+    the call to ByteChef with `TIMEOUT`: in `request.ts`, a `BytechefAppError` as the reason of the signal is kept,
+    and any other reason becomes `ABORTED`.
+  - **The limit** is `maxFileSizeBytes` of `/context`, 10 MB when an older server leaves it out, and at most 4 MB when
+    `VERCEL` is set. The option replaces the 4 MB, never ByteChef's limit. A body that the server of the host stops with an
+    error of the status 413 (`maxRequestBodySize` of srvx) is 413 with a text about the host and no code, so
+    `uploadFile` prepares a picture above 4 MB once more, as for any 413 of a host.
+  - A file is given out as `application/octet-stream` and `attachment`. `SHOW` gives only JPEG, PNG and WebP, by the first
+    bytes, because ByteChef does not list these reads.
+- **`./files`** (`src/files/`): `uploadFile`, `loadPicture` and `downloadFile` call these two addresses, which are fixed, and
+  fail with a `FileError` whose message is for the person. One upload, one download and three pictures run at a time.
+  Before each upload `uploadFile` sends the marked `GET` that renews the sign-in. A canceled read is aborted only after its
+  headers came, or after 30 seconds, so that a renewed cookie isn't lost.
+- **`src/generated/pictures/` is copied** byte for byte from `client/src/app-runtime/shared`, nine files, by
+  `npm run generate:pictures`. `check:pictures` (part of `npm run check`) and `sdkCopies.test.ts` in the client compare
+  them, and the CI job `sdk-app` runs when that folder of the client changes. So both kinds of apps redraw a photo, clean a
+  name and word a limit the same way.
 - **Environment variables.** `BYTECHEF_URL` and `BYTECHEF_APP_KEY`, read lazily on the first request, never under a
   `VITE_` prefix (Vite inlines those into the client bundle); client construction throws in a browser. Explicit
   `createBytechefClient` options win. `test-app/scripts/check-bundle.mjs` (`npm run check:test-app`) fails the build if
@@ -2830,21 +2871,27 @@ handlers, validators, types), `./tanstack-start/server-fns` (the eleven ready-ma
     the CSRF protection**. The auth middleware throws when it runs inside a server function's `.middleware([...])`
     chain (it could not set cookies there); it is listed there only for `context` types, and Start runs it once.
   - Per request: `<basePath>` routes pass through without a user. `userAuthMode` comes from the shared client's
-    `context.get()`. `NONE` never reads a cookie and adds no user token. Otherwise it reads the cookie, refreshes the
-    tokens when the access token expires within `refreshMarginMs` (30 s), calls `GET /me` with a per-request client
-    carrying the user token, and sets `context.user` and `context.bytechef`. `REQUIRED` without a user: a page gets a
-    302 to `<basePath>/login?returnTo=...`, a server function call 401 `APP_USER_REQUIRED`; a forbidden user gets 403.
-    `OPTIONAL` goes on with no user. A session the authorization server (`invalid_grant`) or ByteChef
-    (`APP_USER_TOKEN_INVALID`) refuses is cleared and counts as none; any other error (for example
-    `SIGN_IN_MISCONFIGURED`) is thrown, so a misconfigured client gives an error, not a redirect loop. Every response
-    is `Cache-Control: no-store`.
+    `context.get()`. `NONE` never reads a cookie and adds no user token. Otherwise it reads the cookie, refreshes the tokens
+    when the access token expires within `refreshMarginMs` (30 s), calls `GET /me` with a per-request client carrying the
+    user token, and sets `context.user` and `context.bytechef`. `REQUIRED` without a user: a page gets a 302 to
+    `<basePath>/login?returnTo=...`; a server function call, and everything that is not a `GET` or `HEAD`, gets 401
+    `APP_USER_REQUIRED` as JSON, which a script can read; a forbidden user gets 403. `OPTIONAL` goes on with no user. A
+    session the authorization server refuses (`invalid_grant`) is cleared and counts as none. When ByteChef refuses the
+    access token in `GET /me`, the middleware refreshes once, since another process may have done it a moment before, and
+    clears the session only when that is refused too. When that refresh, or `GET /me` after any refresh, can't reach
+    ByteChef, the answer is 503, its code is in the log, and the cookie stays or is the renewed one. Any other error
+    (for example `SIGN_IN_MISCONFIGURED`) is thrown, so a misconfigured client gives an error, not a redirect loop. Every response is
+    `Cache-Control: no-store`.
+  - **Before an upload** the margin is 180 seconds: a `GET` with `X-ByteChef-File-Upload: 1` that is not cross-site renews
+    the token early, because a token of 5 minutes could end during an upload of 2 minutes.
   - **Handlers**, wired as routes: `loginHandler` (GET `<basePath>/login`: PKCE, state, the pending-login cookie, a 302
     to the authorization endpoint; with `NONE` it only redirects back; when sign-in is not set up, `SIGN_IN_UNAVAILABLE`
     or `SIGN_IN_MISCONFIGURED`, it answers 503 with fixed text that says to set the instance URL, never a 500;
     `basePath` must stay `/auth`, the only callback path the server registers), `callbackHandler` (GET: constant-time `state`
     check, code exchange, session cookie, redirect to the return path; `access_denied` answers 403, the rest 400 with
     fixed text) and `logoutHandler` (POST only: a GET is 405, a cross-site POST 403; it clears the cookie and answers
-    303 to `/`).
+    303 to `/`). `signedOutSessions.ts` remembers the session for 10 minutes in this process, so that an answer still on
+    its way sets no cookie for it.
   - **`appUrl` / `APP_URL`:** the public origin used for the redirect URI `<appUrl><basePath>/callback`, the cookies'
     `Secure` flag and the CSRF origin. It must be an absolute URL with a scheme (an invalid one throws); without it
     the request's own origin is used, which behind a proxy may be an internal address that does not match the
@@ -2943,11 +2990,22 @@ third-party systems only through `@bytechef/app`.
   - **The app needs ByteChef reachable to serve pages.** The middleware reads `GET /context` on every request through
     the SDK's 60-second cache (the first request, and any request after the cache expires, waits for it); when
     ByteChef is unreachable and the cache is cold, pages answer 500, in every mode including `NONE`.
-  - `scripts/mock-bytechef.mjs` takes `--user-auth-mode=NONE|OPTIONAL|REQUIRED` (default `NONE`). With sign-in on it
-    serves `/oauth2/authorize` (validating the client id, PKCE S256, `state` of at least 16 characters, `app:use`) and a
-    form-encoded `/oauth2/token` with single-use codes, PKCE verification and rotating refresh tokens, plus `/me`; with
-    `NONE` the endpoints in `/context` are null, as with the authorization server off. `check:template` drives
-    `OPTIONAL` and a `REQUIRED` round trip (login, callback, signed-in page, sign-out) against it.
+- **Files in the template.** `src/routes/api/files/uploads.ts` and `content.ts` mount the three handlers with `fileOptions`
+  from `src/server/files.ts`, whose `columns` is empty, so a new app opens nothing. `appUrl` there is
+  `authOptions.appUrl`. Both routes list `middleware: [bytechef]`: `tsr generate` leaves out the `Register` block of
+  `routeTree.gen.ts`, and without it `context` has no type in a route.
+  - `src/components/files/` has `FileInput`, `Picture` and `FileButton` on `@bytechef/app/files`, with the names and most
+    props of the blocks of apps run by ByteChef. They are real components of the author's app, so nothing holds a save but
+    the form: while a file is pending, `FileInput` stops the `submit` event of its form in a listener on the document, in
+    the capture phase, and `onBusyChange` tells the author.
+  - The recipe "Files of a row" in `AGENTS.md` says what an author decides. The tests of the components are in
+    `create/test/`.
+- **The mock server.** `scripts/mock-bytechef.mjs` takes `--user-auth-mode=NONE|OPTIONAL|REQUIRED` (default `NONE`). With
+  sign-in on it serves `/oauth2/authorize` (validating the client id, PKCE S256, `state` of at least 16 characters,
+  `app:use`) and a form-encoded `/oauth2/token` with single-use codes, PKCE verification and rotating refresh tokens, plus
+  `/me`; with `NONE` the endpoints in `/context` are null, as with the authorization server off. `check:template` drives
+  `OPTIONAL` and a `REQUIRED` round trip (login, callback, signed-in page, sign-out) against it. For files it has one
+  column, `document` of `contacts`, a `maxFileSizeBytes` of 7 MB, and `GET /__uploads` with what arrived.
 - **`bytechef:status` contract** (`node scripts/bytechef-status.mjs`; the script loads `.env.local` itself with
   `util.parseEnv`, as the bundle check reads env files, and when the file is absent writes one stderr line instead of
   Node's `--env-file-if-exists` notice): JSON on stdout,
@@ -3001,7 +3059,10 @@ third-party systems only through `@bytechef/app`.
   block of the scaffolded `AGENTS.md` (written to `src/agents-recipes/`, `@ai-sdk/anthropic` stubbed, `ai`/`zod`
   installed `--no-save`, `tsc --noEmit`, then deleted), proves a route importing a ready-made server function and a
   `NODE_ENV=development` build each fail that check, and drives `bytechef:status` (including `/actions` answering
-  404 and 500), the production server and the dev server against the mock (which fails the run on any POST). Linux and macOS only; needs registry access.
+  404 and 500), the production server and the dev server against the mock. The run fails when the closed file routes or
+  the dev server send a POST to ByteChef. The check then opens a column and tries uploads, reads, refusals, the 4 MB of
+  Vercel and visitors. Linux and macOS only; needs registry access, or packages in npm's cache with
+  `npm_config_offline=true`.
 
 ## Configuration
 
@@ -3042,9 +3103,14 @@ Everything below is still true. Add a limit here, not in the section it came fro
   cookie, which signs the user out if it reaches the browser after the rotated cookie. Separately, a refresh makes the
   previous access token count as revoked at once (`AuthorizationServerTokenRevocationChecker` accepts only the
   authorization's current access token), so a request that passed the middleware with the old token just before
-  another request of the same session refreshed gets `APP_USER_TOKEN_INVALID` on its next ByteChef call; in the
-  middleware's `GET /me` that clears the session. Both need requests that straddle the moment of a refresh, once per
-  access token lifetime (5 minutes).
+  another request of the same session refreshed gets `APP_USER_TOKEN_INVALID` on its next ByteChef call. The middleware
+  refreshes once for its own `GET /me`, and `@bytechef/app/files` repeats a file call once; a server function fails. Both
+  need requests that straddle the moment of a refresh, once per access token lifetime (5 minutes).
+- A renewed cookie comes with the answer of the request that renewed it. When a person leaves the page or a server function
+  is aborted just then, the answer is lost, and the person can be signed out. The calls of `@bytechef/app/files` avoid it
+  only while the page is open.
+- Sign-out is remembered per process. A late answer of another process that renewed the token at that moment can bring the
+  session back.
 - The CLI cannot set an instance's configuration; that is set in the admin UI or over GraphQL. An instance with sign-in
   on and no URL has no OAuth2 client until `instance update --url` or the admin UI sets one; a preview has the localhost
   callback from the start.
@@ -3190,6 +3256,18 @@ Everything below is still true. Add a limit here, not in the section it came fro
   before the check of who may use the app.
 - The SDK takes conditions in the form of the API (`{column, operation, value}`), not in the shorter form of `useTable`, and has
   no `loadAll`.
+- **Files in a standalone app are in the memory of its server** while they pass: up to about 600 MB in one process with files
+  of 10 MB, more when ByteChef's limit is higher. `maxFileSizeBytes` in the options lowers it only for uploads.
+- The places for files of a standalone app count per process, and all visitors share 12 of the 20 reads.
+- Every `mayRead` that lists rows is a call, and all visitors share 600 a minute. The template keeps no answers.
+- On Vercel a file has up to 4 MB, known by the variable `VERCEL`. A project that hides its system variables needs
+  `maxFileSizeBytes` in the options. Another host with a small limit is noticed only when it answers 413 without a code.
+- With `APP_URL` set, a preview deployment under another address refuses every upload and read.
+- An upload that is cut off leaves `Error: aborted` of TanStack Start in the log of the app.
+- Another method on the two file routes of a template app answers with a page of the app, not with 405.
+- `FileInput` of the template can't hold a save that sends no submit event, `form.submit()` and a button with `onClick`
+  included, nor a field in a portal outside its form. `onBusyChange` is for these. A whole `<form method="dialog">` is held.
+- In a hidden tab a picture that is already loading still repeats for up to 2 minutes.
 - `automation app confirm` describes a row in use by what the live version does, not by what the confirmed version will do.
   When that version only adds an owner column, the need confirmed before still covers it. Unless `confirm` names the table
   again with `--table`, the CLI says that the table needs sign-in only in `app status` after the deployment. The review of
@@ -3230,6 +3308,8 @@ Everything below is still true. Add a limit here, not in the section it came fro
 - An `insert` refuses the whole value of a file from another row, so an app can't copy a file to a new row.
 - The original of a photo is never stored, only the smaller one. A turned PNG can come out smaller than 2,048 px, and an
   animated WebP becomes a still picture.
+- `uploadFile` of `tables.own` and `tables.all` and the API take a photo as it is, with its place. Only the browser's parts
+  redraw it.
 - Videos keep the place where they were taken: only JPEG, PNG and WebP are redrawn, every other accepted file is uploaded
   as it is. So do BMP, JPEG XL, unlisted brands of HEIC and some raws of cameras, which aren't recognized as pictures.
 - A picture above 50 MB or 64 million pixels is refused before the redrawing (`preparePicture.ts`). A stored one above 5 MB

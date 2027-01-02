@@ -519,9 +519,25 @@ ByteChef tells you before you confirm what that means, for example: *Whoever the
     shows each person only their own files. Members who can open the data table in ByteChef still see all of them.
 </Callout>
 
-The app's server calls the API of ByteChef. The key of the app stays on the app's server and never goes to the browser.
-In these examples, replace the values in `<...>`. `rows=OWN` is for a table need with an owner column, `rows=ALL` for one
-without.
+**An app made from the app template** has ready parts: a field to add a file, a picture, and a button that downloads a file.
+Its author decides which columns they may use.
+
+- In a new app every File column is closed. The author lists each column and says who may open its files: each person only
+  those of their own rows, signed-in people those of the rows that a check in the app allows, or signed-in people those of
+  all rows. People who are not signed in can open files only in columns that the author opens to them.
+- The field makes JPEG, PNG and WebP pictures smaller before the upload and removes the place where they were taken. HEIC,
+  AVIF, GIF and TIFF pictures are refused in every field. When an iPhone photo is refused as HEIC, choose it from the photo
+  library instead of from Files. Everything else, videos too, is sent as it is and keeps the place.
+- On Vercel a file can have up to 4 MB, because a function there takes no more than 4.5 MB. The author can choose another
+  limit with `maxFileSizeBytes`. A higher one helps only when the host takes such files, and never goes above the limit of
+  your ByteChef.
+- If people reach the app at another address than the one its server sees, for example behind a proxy, set the variable
+  `APP_URL` of the app to the address people use. Otherwise the app refuses to upload and open files. While `APP_URL` is
+  set, a preview deployment at another address refuses them too.
+
+**An app in another language, or without these parts,** calls the API of ByteChef from its server. The key of the app stays
+on the app's server and never goes to the browser. In these examples, replace the values in `<...>`. `rows=OWN` is for a
+table need with an owner column, `rows=ALL` for one without.
 
 **Upload a file.** The body is the file itself. The name is percent-encoded, so `my cat.png` becomes `my%20cat.png`:
 
@@ -563,8 +579,8 @@ server sends a file on to a browser:
 - Never open a file from a `blob:` or `data:` URL in a tab or a frame. Such a page runs as part of the app, without the
   headers above. Save the file with a download link instead.
 - ByteChef stores a photo as it was uploaded. A photo from a phone often holds the place where it was taken, and everyone
-  who can open the file can read that place. If people should not see it, the app has to remove it before it uploads the
-  photo.
+  who can open the file can read that place. The field of the app template removes it. An app that calls the API itself has
+  to remove it before it uploads the photo, if people should not see it.
 
 Good to know:
 

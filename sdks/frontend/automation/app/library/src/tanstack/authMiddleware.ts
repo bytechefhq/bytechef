@@ -4,7 +4,9 @@ import type {RefreshedTokenSetI} from '../core/auth';
 import {type BytechefClient, createBytechefClient} from '../core/client';
 import {BytechefAppError, isSignInRequired} from '../core/errors';
 import type {AppCurrentUser} from '../core/types';
+import {NO_ACCESS_MESSAGE} from '../files/fileTexts';
 import {type BytechefAuthOptionsI, createAuthRuntime, isSignInNotSetUp, redirectResponse} from './authHandlers';
+import {getErrorName} from './errorName';
 import {isCrossSite} from './sameOrigin';
 import type {SessionI} from './session';
 import {isSignedOut} from './signedOutSessions';
@@ -89,7 +91,7 @@ function forbiddenResponse(cookies: string[]): Response {
         headers.append('set-cookie', cookie);
     }
 
-    return new Response('You do not have access to this app.', {headers, status: 403});
+    return new Response(NO_ACCESS_MESSAGE, {headers, status: 403});
 }
 
 function unavailableResponse(cookies: string[]): Response {
@@ -124,12 +126,10 @@ function signInRequiredResponse(isPage: boolean, loginPath: string, returnTo: st
  * to `<basePath>/login` (a server function call, and any request but `GET` and `HEAD`, gets 401 `APP_USER_REQUIRED`),
  * `OPTIONAL` lets it through without a user, and `NONE` never reads the cookie and adds no user token. An access token
  * that expires within `refreshMarginMs` is refreshed once per request, and concurrent requests of one session share that
- * refresh. A `GET` from the app itself with `X-ByteChef-File-Upload: 1` refreshes it already 180 seconds before, so that
- * the upload that follows does not outlive its token. A token that ByteChef refuses is refreshed once too, since another
- * process may have refreshed it a moment ago. A session the authorization server or ByteChef no longer accepts is
- * cleared and treated as none. When reading the user fails after a refresh, the request answers 503 with the rotated
- * session cookie, so the browser never keeps a spent refresh token. The sign-in routes under `basePath` pass through
- * untouched.
+ * refresh, which a `GET` before an upload and a token that ByteChef refuses start as well. A session the authorization
+ * server or ByteChef no longer accepts is cleared and treated as none. When reading the user fails after a refresh, the
+ * request answers 503 with the rotated session cookie, so the browser never keeps a spent refresh token. The sign-in
+ * routes under `basePath` pass through untouched.
  *
  * Register it in `createStart({requestMiddleware})` (pages and server functions; keep a CSRF middleware there, since
  * Start drops its default one once `requestMiddleware` is set) or on a route's `server.middleware` (pages only). List
@@ -301,6 +301,8 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
                 } else if (forbidden && userAuthMode === 'REQUIRED') {
                     return forbiddenResponse(getCookies());
                 } else if (!forbidden && (isRefreshed || isRefreshFailed)) {
+                    console.error(`Reading who is signed in failed: ${getErrorName(error)}`);
+
                     return unavailableResponse(getCookies());
                 } else if (!forbidden) {
                     throw error;

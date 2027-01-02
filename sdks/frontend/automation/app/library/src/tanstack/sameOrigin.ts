@@ -18,7 +18,6 @@ export function isCrossSite(request: Request, appUrl: string | undefined): boole
     }
 }
 
-/** Stricter than {@link isCrossSite}: a request that says nothing about its origin is not from the app. */
 export function isOwnOrigin(request: Request, appUrl: string | undefined): boolean {
     const {headers} = request;
 

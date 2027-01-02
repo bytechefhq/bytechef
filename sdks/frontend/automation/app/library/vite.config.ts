@@ -7,6 +7,7 @@ export default defineConfig({
         lib: {
             entry: {
                 'ai-sdk': resolve(import.meta.dirname, 'src/ai-sdk.ts'),
+                files: resolve(import.meta.dirname, 'src/files.ts'),
                 index: resolve(import.meta.dirname, 'src/index.ts'),
                 'server-fns': resolve(import.meta.dirname, 'src/server-fns.ts'),
                 'tanstack-start': resolve(import.meta.dirname, 'src/tanstack-start.ts'),
@@ -28,7 +29,7 @@ export default defineConfig({
     ],
     test: {
         coverage: {
-            include: ['src/core/**', 'src/tanstack/**', 'src/ai/**'],
+            include: ['src/core/**', 'src/tanstack/**', 'src/ai/**', 'src/files/**'],
             provider: 'v8',
         },
         environment: 'node',

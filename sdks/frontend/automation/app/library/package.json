@@ -16,7 +16,9 @@
         "coverage": "vitest run --coverage",
         "generate:api": "openapi-typescript ../../../../../server/ee/libs/automation/automation-app/automation-app-public-rest/openapi.yaml -o src/generated/openapi.ts --alphabetize --immutable --export-type --empty-objects-unknown",
         "check:api": "openapi-typescript ../../../../../server/ee/libs/automation/automation-app/automation-app-public-rest/openapi.yaml -o src/generated/openapi.ts --alphabetize --immutable --export-type --empty-objects-unknown --check",
-        "check": "npm run check:api && npm run lint && npm run format && npm run typecheck && npm run test",
+        "generate:pictures": "node scripts/generate-pictures.mjs",
+        "check:pictures": "node scripts/generate-pictures.mjs --check",
+        "check": "npm run check:api && npm run check:pictures && npm run lint && npm run format && npm run typecheck && npm run test",
         "watch": "vite build --watch",
         "publish:local": "npm publish --registry http://localhost:4873",
         "link:local": "npm link",
@@ -38,6 +40,10 @@
         "./ai-sdk": {
             "types": "./dist/ai-sdk.d.ts",
             "import": "./dist/ai-sdk.js"
+        },
+        "./files": {
+            "types": "./dist/files.d.ts",
+            "import": "./dist/files.js"
         },
         "./package.json": "./package.json"
     },

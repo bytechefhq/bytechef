@@ -33,9 +33,10 @@ ByteChef which API collections, connections, actions, tools, proxy methods, work
    property definition; a field shown as an open object depends on the connection — ask the human what to send.
    `"inputSchema": null` means the schema is unavailable, not that the operation is forbidden.
 4. **Only `src/server/` imports the ByteChef client** (`createBytechefClient`, `bytechefRequestMiddleware`), apart
-   from `src/start.ts` and the sign-in routes in `src/routes/auth/`; types and pure helpers such as `isFinished` may be
-   imported anywhere. Components call the server functions declared in `src/server/`, never the client. Nothing from
-   ByteChef goes under a `VITE_` variable.
+   from `src/start.ts`, the sign-in routes in `src/routes/auth/` and the file routes in `src/routes/api/files/`; types and
+   pure helpers such as `isFinished` may be imported anywhere, and `@bytechef/app/files` is made for the browser.
+   Components call the server functions declared in `src/server/`, never the client. For files they use the parts in
+   `src/components/files/` (see "Files of a row"). Nothing from ByteChef goes under a `VITE_` variable.
 5. **Write purpose-built server functions** on `bytechef` from `src/server/bytechef.ts`, with `.validator(...)` and a
    concrete return type, exposing exactly what the page needs. The overview and "Try it" in `src/server/dev.ts` exist
    only in development builds; replace the placeholder page with real features, but keep `src/server/dev.ts`:
@@ -77,7 +78,7 @@ ByteChef which API collections, connections, actions, tools, proxy methods, work
      the SDK's `appUrl` option in `src/server/bytechef.ts`), or the sign-in callback address and the cookie's `Secure`
      flag come out wrong. It must be an absolute URL with its scheme, for example `https://crm.example.com`; an
      invalid value makes every request fail. Reach the app only through the same origin as `APP_URL`: the sign-in
-     callback is registered for one address.
+     callback is registered for one address, and the file routes refuse requests from any other.
    - The app needs ByteChef reachable to serve pages. The SDK reads the app's settings (`GET /context`) on every
      request, cached for about 60 seconds, and when ByteChef is unreachable and the cache is cold, pages answer 500,
      in every sign-in mode including `NONE`.
@@ -278,7 +279,8 @@ looking up components, deploying, test connections, and API collections and endp
    code calls `tables.all`, and whoever the app lets in can see the rows when the need allows `READ`, and add, change or
    delete them when it allows `CREATE`, `UPDATE` or `DELETE`. Tell the human this, with the table and the operations,
    and wait for their answer before you pass `--accept`. When a table in use gets an owner column later, follow "Data
-   tables" in the README of `@bytechef/app`: a second key for the same table avoids a gap.
+   tables" in the README of `@bytechef/app`: a second key for the same table avoids a gap. A column that holds files has
+   the type `FILE`; who may open them is one more question for the human, see "Files of a row".
 
    `listAppCallableWorkflows` gives a workflow's `projectUuid` and `workflowUuid`. Set the file on the app's draft with
    `bytechef automation app needs set --file needs.json`. `--connection crm=hubspot:1` declares a connection need without
@@ -491,6 +493,389 @@ export const addRequest = createServerFn({method: 'POST'})
 All visitors without a sign-in share one limit of calls per minute. Keep the rows a public page shows for a while in this
 server instead of asking ByteChef for each visitor. A call over the limit throws `APP_CALL_LIMIT_EXCEEDED`, and
 `error.retryAfterSeconds` says how long to wait.
+
+### Files of a row
+
+A File column holds one file per row, or `null`. This app has every part it needs, so never write an upload route, an
+`<input type="file">` or a link to a file yourself:
+
+- `src/routes/api/files/`: the two routes that carry the bytes. The app key stays on the server.
+- `src/server/files.ts`: the list of the columns these routes open. It is empty in a new app, and everything that is not
+  in it answers 404.
+- `src/components/files/`: `FileInput` to add a file, `Picture` to show one, `FileButton` to download one. Do not
+  change these three files: they hold the form while a file is on its way and ask again for pictures that failed. Put your
+  own look and texts around them.
+
+**1. The need.** List the column as `FILE` in `columns`, and also in `writableColumns` when people add files:
+
+```json
+{
+  "tables": {
+    "requests": {
+      "tableName": "requests",
+      "columns": {"title": "STRING", "photo": "FILE", "owner": "STRING"},
+      "operations": ["READ", "CREATE", "UPDATE"],
+      "ownerColumn": "owner",
+      "writableColumns": ["title", "photo"]
+    }
+  }
+}
+```
+
+**2. Decide who may open the files.** The routes know a table, a column and a row id, but not what your pages show. Row ids
+are easy to guess, so a page that hides a row does not protect its file. Answer these questions for each column, and ask
+the human when the task does not say it:
+
+- **Whose rows?** `rows: 'own'` when the need has an `ownerColumn`: ByteChef gives each person only the files of their own
+  rows. `rows: 'all'` when it has none.
+- **With `'all'`, which rows does this person see in the app?** Write that as `mayRead`. It gets `context` and `rowId`, and
+  returns `true` only for a row that the app shows to this person. Make the same check as the server function that lists the
+  rows.
+- **Is every row really for everybody?** Only then write `everyRow` as `mayRead`. It opens the file of each row that the need
+  covers, also of rows that no page shows, to every signed-in person, and with `visitors` to anyone. Tell the human this
+  first and wait for the answer.
+- **May people open it who are not signed in?** `visitors: true` allows that, for `'all'` and in an app with the sign-in mode
+  `OPTIONAL` or `NONE`. `mayRead` is still asked. Without it, reading needs a sign-in, so with `NONE` nobody can read.
+- **May people add files?** `upload: true`. It always needs a signed-in person: with `NONE` nobody can upload, and
+  `visitors` does not change that.
+
+Never open a column with `everyRow` or `visitors` only to make an error go away. This is `src/server/files.ts` for the need
+above. Each person adds and opens the photos of their own requests:
+
+```ts
+import type {FileRouteOptionsI} from '@bytechef/app/tanstack-start';
+
+import {authOptions} from './bytechef';
+
+export const fileOptions: FileRouteOptionsI = {
+    appUrl: authOptions.appUrl,
+    columns: [{column: 'photo', rows: 'own', tableKey: 'requests', upload: true}],
+};
+```
+
+Keep only the lines for columns this app has. Each line opens files. This one lets signed-in people open the pictures of
+published articles. Put it into `columns` of `fileOptions`; on its own it opens nothing:
+
+```ts
+import type {FileColumnI, FileReadI} from '@bytechef/app/tanstack-start';
+
+async function isPublished({context, rowId}: FileReadI): Promise<boolean> {
+    const {rows} = await context.bytechef.tables.all.list('articles', {
+        conditions: [
+            [
+                {column: 'id', operation: 'EQUALS', value: rowId},
+                {column: 'published', operation: 'EQUALS', value: true},
+            ],
+        ],
+        limit: 1,
+    });
+
+    return rows.length === 1;
+}
+
+export const articlePicture: FileColumnI = {
+    column: 'picture',
+    mayRead: isPublished,
+    rows: 'all',
+    tableKey: 'articles',
+};
+```
+
+This one, also for `columns`, opens the manual of every product to everybody, signed in or not:
+
+```ts
+import {everyRow, type FileColumnI} from '@bytechef/app/tanstack-start';
+
+export const productManual: FileColumnI = {
+    column: 'manual',
+    mayRead: everyRow,
+    rows: 'all',
+    tableKey: 'products',
+    visitors: true,
+};
+```
+
+- The need lists each column that `mayRead` compares, here `published`. A file that answers 502 means that `mayRead` or
+  ByteChef failed; the code is in the log of the app. Do not catch errors of ByteChef in `mayRead`.
+- `mayRead` runs once for each picture of a list, so keep it to one quick call. Its `rowId` is always text. Keep answers in
+  this server only when they are the same for everybody, and for a short time.
+- All visitors without a sign-in share one limit of calls, and each picture counts. A public page with many pictures needs a
+  route of its own that keeps copies of those that everybody may see. That route makes the same check as `mayRead`, keeps
+  only pictures (`isPicture`) and sends the headers of `getFile` along unchanged.
+
+**3. Save the row.** The file is uploaded as soon as a person chooses it, and belongs to no row yet. The field then holds an
+upload with an `uploadId`, and an insert or an update puts it into the row. The server function takes the whole value of the
+field and checks it. A stored file, which has an `id`, did not change, so its column is left out. The page gets `undefined`
+when the sign-in has ended: with `REQUIRED` by itself, with `OPTIONAL` from these functions.
+
+```ts
+import type {TableFile, TableRow} from '@bytechef/app';
+import {createServerFn} from '@tanstack/react-start';
+
+import {bytechef} from './bytechef';
+
+export interface RequestRow {
+    id: string;
+    photo: TableFile | null;
+    title: string;
+}
+
+type RequestValues = {
+    photo?: {uploadId: string} | null;
+    title: string;
+};
+
+function toRequestInput(input: unknown): {id?: string; values: RequestValues} {
+    const {id, photo, title} = Object(input) as {id?: unknown; photo?: unknown; title?: unknown};
+    const values: RequestValues = {title: String(title ?? '')};
+    const file = Object(photo) as {id?: unknown; uploadId?: unknown};
+
+    if (photo === null) {
+        values.photo = null;
+    } else if (typeof file.uploadId === 'string') {
+        values.photo = {uploadId: file.uploadId};
+    } else if (id === undefined || file.id === undefined) {
+        throw new TypeError('photo must be null, an upload or the stored file of the row');
+    }
+
+    return {id: id === undefined ? undefined : String(id), values};
+}
+
+function toRequestRow(row: TableRow): RequestRow {
+    return {id: String(row.id), photo: (row.photo ?? null) as TableFile | null, title: String(row.title ?? '')};
+}
+
+export const listRequestsWithPhotos = createServerFn({method: 'GET'})
+    .middleware([bytechef])
+    .handler(async ({context}): Promise<RequestRow[] | undefined> => {
+        if (!context.user) {
+            return undefined;
+        }
+
+        const {rows} = await context.bytechef.tables.own.list('requests', {
+            limit: 50,
+            sorts: [{column: 'id', direction: 'DESC'}],
+        });
+
+        return rows.map(toRequestRow);
+    });
+
+export const saveRequest = createServerFn({method: 'POST'})
+    .middleware([bytechef])
+    .validator(toRequestInput)
+    .handler(async ({context, data: {id, values}}): Promise<RequestRow | undefined> => {
+        if (!context.user) {
+            return undefined;
+        }
+
+        const {own} = context.bytechef.tables;
+
+        return toRequestRow(
+            id === undefined ? await own.insert('requests', values) : await own.update('requests', id, values)
+        );
+    });
+```
+
+The list is the newest 50 rows. `offset: 50` gives the next 50, and the answer also has the `total`.
+
+With `tables.all`, ByteChef does not check whose row it is. Before an update, read the row in the server function and refuse
+unless `context.user` may change it. Never take the owner from the browser.
+
+**4. The page.** After the save, the returned row goes back into the form, because an upload can be used once. So a form that
+stays open after a save edits the saved row. Give the form for new rows another `key` after each save.
+
+```tsx
+import type {TableFile, TableFileUpload} from '@bytechef/app/files';
+import {useRouter} from '@tanstack/react-router';
+import {type SubmitEvent, useState} from 'react';
+
+import {FileButton} from '@/components/files/file-button';
+import {FileInput} from '@/components/files/file-input';
+import {Picture} from '@/components/files/picture';
+import {Button} from '@/components/ui/button';
+import {type RequestRow, saveRequest} from '@/server/requests';
+
+interface RequestFormProps {
+    autoFocus?: boolean;
+    onSaved: () => void;
+    onStatusChange: (status: string) => void;
+    request?: RequestRow;
+}
+
+export function RequestForm({autoFocus, onSaved, onStatusChange, request}: RequestFormProps) {
+    const [id, setId] = useState(request?.id);
+    const [isSaving, setIsSaving] = useState(false);
+    const [photo, setPhoto] = useState<TableFile | TableFileUpload | null>(request?.photo ?? null);
+    const [problem, setProblem] = useState<'signedOut' | 'unknown'>();
+    const [title, setTitle] = useState(request?.title ?? '');
+
+    const handleSubmit = async (event: SubmitEvent) => {
+        event.preventDefault();
+
+        if (isSaving) {
+            return;
+        }
+
+        setIsSaving(true);
+        setProblem(undefined);
+        onStatusChange('Saving');
+
+        try {
+            const savedRequest = await saveRequest({data: {id, photo, title}});
+
+            if (savedRequest) {
+                setId(savedRequest.id);
+                setPhoto(savedRequest.photo);
+                onSaved();
+            } else {
+                setProblem('signedOut');
+            }
+
+            onStatusChange(savedRequest ? 'Saved' : '');
+        } catch {
+            setProblem('unknown');
+            onStatusChange('');
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    return (
+        <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+            <label className="flex flex-col gap-2 text-sm font-medium">
+                Title
+                <input
+                    autoFocus={autoFocus}
+                    className="rounded-md border border-input px-3 py-2"
+                    onChange={(event) => setTitle(event.target.value)}
+                    readOnly={isSaving}
+                    required
+                    value={title}
+                />
+            </label>
+
+            <FileInput
+                column="photo"
+                disabled={isSaving}
+                label="Photo"
+                onChange={setPhoto}
+                pictures
+                tableKey="requests"
+                value={photo}
+            />
+
+            <Button aria-disabled={isSaving} type="submit">
+                Save
+            </Button>
+
+            {problem === 'signedOut' && (
+                <p role="alert">
+                    Your sign-in has ended, so nothing was saved.{' '}
+                    <a className="underline" href="/auth/login?returnTo=/" rel="noopener" target="_blank">
+                        Open the sign-in in a new tab
+                    </a>
+                    , then click Save here again.
+                </p>
+            )}
+
+            {problem === 'unknown' && (
+                <p role="alert">
+                    The request may not have been saved.{' '}
+                    <a className="underline" href="/requests" rel="noopener" target="_blank">
+                        Look at the list
+                    </a>{' '}
+                    before you try again. If your changes are not there, choose the photo again.
+                </p>
+            )}
+        </form>
+    );
+}
+
+export function RequestsPage({requests}: {requests: RequestRow[]}) {
+    const [formNumber, setFormNumber] = useState(0);
+    const [status, setStatus] = useState('');
+
+    const router = useRouter();
+
+    const handleSaved = () => {
+        setFormNumber(formNumber + 1);
+
+        void router.invalidate();
+    };
+
+    return (
+        <main className="mx-auto flex max-w-2xl flex-col gap-6 p-8">
+            <RequestForm
+                autoFocus={formNumber > 0}
+                key={formNumber}
+                onSaved={handleSaved}
+                onStatusChange={setStatus}
+            />
+
+            <p role="status">{status}</p>
+
+            <ul className="flex flex-col gap-4">
+                {requests.map(({id, photo, title}) => (
+                    <li className="flex flex-wrap items-center gap-4" key={id}>
+                        <Picture
+                            alt={`Photo of ${title}`}
+                            column="photo"
+                            file={photo}
+                            rowId={id}
+                            size="small"
+                            tableKey="requests"
+                        />
+
+                        <span className="min-w-0 wrap-anywhere">{title}</span>
+
+                        {photo && (
+                            <FileButton column="photo" rowId={id} tableKey="requests">
+                                Save {photo.name}
+                            </FileButton>
+                        )}
+                    </li>
+                ))}
+            </ul>
+        </main>
+    );
+}
+```
+
+The route of the page, here `/requests`, calls `listRequestsWithPhotos()` in its loader and passes the rows on. When it gets
+`undefined`, the sign-in has ended, and the loader sends the person to sign in:
+`throw redirect({href: '/auth/login?returnTo=/requests', reloadDocument: true})`, from `@tanstack/react-router`.
+Only in an app with a sign-in: with `NONE`, `/auth/login` comes straight back and the page would load forever. `tableKey`
+and `column` are those of `src/server/files.ts`. "Saved" is outside the form, because the new form replaces the old one. The
+button has `aria-disabled` instead of `disabled`, so that it keeps the focus.
+
+To know when you build with these parts:
+
+- **A form waits for its file by itself.** While a file is on its way, and after an upload that failed, the form of the
+  field can't be sent, and the field says why. A save without a submit event, such as a button with `onClick`, is not held,
+  and in a form with steps or tabs the person may not see the field. In both cases use `onBusyChange`: keep one state for
+  each field, join them with `||`, disable the save with it and say why beside it.
+- An upload ends when its field leaves the page. Hide the steps or tabs that are not in use instead of removing them.
+- To disable the field, use its `disabled`. In a `<fieldset disabled>` its buttons **Cancel** and **Try again** are off too.
+- A form that edits rows needs `key={request.id}`, so that another row starts with a new form.
+- `value` is `null`, the stored file of the row or what `onChange` gave. `null` in an update removes the file.
+- `Picture` and `FileButton` need a row that is saved. `Picture` shows nothing for `null`, for an upload and for a file
+  that is no picture. When a grid needs a box there, draw your own. Offer every file with a `FileButton`, and never decide
+  by the `type` or the name of a file what it is: only `isPicture` says so.
+- A stored picture above 5 MB isn't shown, only its `alt`. Put a `FileButton` beside a `Picture`, so it can still be
+  downloaded.
+- `FileInput` makes JPEG, PNG and WebP pictures smaller and removes the place where they were taken. HEIC, AVIF, GIF and
+  TIFF pictures are refused in every field; on an iPhone, choose the photo from the photo library instead of from Files.
+  Everything else, videos too, is sent as it is and keeps its place, and so does a photo that your server code sends.
+- The parts show their errors themselves, also a link to sign in again. When the field says "The file does not exist", its
+  column is not in `src/server/files.ts` with `upload: true`. When no picture and no file of a column opens, the column is
+  not in that list at all. The log of the development server names the column in both cases, and the error of a `mayRead`.
+- ByteChef does not check files for viruses, and members who may see the data table in ByteChef can open all its files. Tell
+  the human both before you pass `--accept`.
+- The largest file is the limit of the ByteChef server, 10 MB by default. On Vercel it is 4 MB, because a function there
+  takes no more than 4.5 MB. `maxFileSizeBytes` in `fileOptions` replaces the 4 MB. A higher value helps only when the host
+  takes such files, and never goes above the limit of ByteChef.
+- When uploads and reads answer 403 behind a proxy, set `APP_URL` (rule 9).
+- `Error: aborted` in the log of the app is a browser that went away during an upload. Nothing is wrong then.
 
 ### Show results of scheduled work
 
@@ -760,7 +1145,8 @@ export const ask = createServerFn({method: 'POST'})
   `vercel env add APP_URL production` with that address (an absolute URL such as `https://crm.example.com`); then
   `vercel deploy --prod`. `vercel.json` makes `npm run check` the build command, so a failing check fails the
   deploy. Reach the app only through the origin of `APP_URL` (not through another alias of the deployment), since the
-  sign-in callback is registered for one address.
+  sign-in callback is registered for one address and the file routes refuse any other. Files have up to 4 MB there (see
+  "Files of a row").
 - **Self-host:** `docker build -t my-app .`; run it with `BYTECHEF_URL`, `BYTECHEF_APP_KEY` and
   `BYTECHEF_SESSION_SECRET` set, and `APP_URL` (an absolute URL such as `https://crm.example.com`) behind a reverse
   proxy.

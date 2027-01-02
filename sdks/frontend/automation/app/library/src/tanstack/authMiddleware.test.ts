@@ -87,6 +87,7 @@ describe('bytechefAuthMiddleware', () => {
 
     afterEach(() => {
         vi.useRealTimers();
+        vi.restoreAllMocks();
         vi.unstubAllEnvs();
     });
 
@@ -318,6 +319,7 @@ describe('bytechefAuthMiddleware', () => {
     });
 
     it('keeps the rotated tokens when reading the user fails after a refresh', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const fake = fakeBytechef({
             token: () => tokenResponse('access-2', 'refresh-2'),
             users: {'access-2': jsonResponse({body: {code: 'INTERNAL', message: 'down'}, status: 500})},
@@ -328,6 +330,7 @@ describe('bytechefAuthMiddleware', () => {
         expect(context).toBeUndefined();
         expect(response.status).toBe(503);
         expect(response.headers.get('cache-control')).toBe('no-store');
+        expect(consoleError.mock.calls).toEqual([['Reading who is signed in failed: INTERNAL']]);
 
         const stored = findSetCookie(response, SESSION_COOKIE)!;
         const read = await testSessionStore().readSession(
@@ -577,6 +580,7 @@ describe('bytechefAuthMiddleware and files', () => {
 
     afterEach(() => {
         vi.useRealTimers();
+        vi.restoreAllMocks();
     });
 
     it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
@@ -846,10 +850,16 @@ describe('bytechefAuthMiddleware and files', () => {
         expect(fake.tokenCalls()).toHaveLength(1);
     });
 
-    it.each([
-        ['ends the session when the app has no OAuth2 client any more', true, 302],
-        ['keeps the cookie when the sign-in cannot be reached', false, 503],
-    ])('%s', async (_label, noClient, status) => {
+    it.each<[string, boolean, number, string[][]]>([
+        ['ends the session when the app has no OAuth2 client any more', true, 302, []],
+        [
+            'keeps the cookie when the sign-in cannot be reached',
+            false,
+            503,
+            [['Reading who is signed in failed: HTTP_ERROR']],
+        ],
+    ])('%s', async (_label, noClient, status, lines) => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const fake = fakeBytechef({
             mode: 'REQUIRED',
             noClient,
@@ -861,6 +871,7 @@ describe('bytechefAuthMiddleware and files', () => {
 
         expect(response.status).toBe(status);
         expect(response.headers.getSetCookie()).toHaveLength(noClient ? 1 : 0);
+        expect(consoleError.mock.calls).toEqual(lines);
     });
 
     it.each([
@@ -900,6 +911,8 @@ describe('bytechefAuthMiddleware and files', () => {
     });
 
     it('does not undo a sign-out by a late answer that ByteChef could not be reached', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
         const anHourAgo = -3600;
 
         vi.setSystemTime(NOW + anHourAgo * 1000);
@@ -976,6 +989,7 @@ describe('bytechefRequestMiddleware', () => {
 
     afterEach(() => {
         vi.useRealTimers();
+        vi.restoreAllMocks();
     });
 
     function composed(fake: ReturnType<typeof fakeBytechef>, appUrl?: string) {

@@ -43,6 +43,26 @@ The app needs ByteChef reachable to serve pages: the SDK reads the app's setting
 seconds, and when ByteChef is unreachable and the cache is cold, pages answer 500 in every sign-in mode, `NONE`
 included.
 
+## Files
+
+A File column of a data table holds a photo or a document per row. `src/components/files/` has a field to add a file
+(`FileInput`), a picture (`Picture`) and a button that downloads a file (`FileButton`). The bytes go through two routes in
+`src/routes/api/files/`, so the app key stays on the server. The routes open only the columns that `src/server/files.ts`
+names. That list is empty in a new app, so both routes answer 404 until you decide, for each column, who may add files and
+who may open them. "Files of a row" in `AGENTS.md` shows the whole way from the need to the page.
+
+- A row id is easy to guess, so a page that hides a row does not protect its file. For a table without an owner column,
+  `mayRead` checks each row; `everyRow` opens the files of all rows.
+- Only signed-in people can add files. Visitors can open files only in a column with `visitors: true`.
+- A file has up to 10 MB unless your ByteChef sets another limit, and up to 4 MB on Vercel, where a function takes no more
+  than 4.5 MB. `maxFileSizeBytes` in `src/server/files.ts` replaces the 4 MB. A higher value helps only when the host takes
+  such files, and never goes above the limit of your ByteChef.
+- Each file is in the memory of this server while it passes, up to about 600 MB when many people send and open files of
+  10 MB at once.
+- Set `APP_URL` behind a reverse proxy that changes the host, or the routes refuse every upload and read. While it is set,
+  a preview deployment under another address refuses them too.
+- When a browser goes away during an upload, the log of the app shows `Error: aborted`. Nothing is wrong then.
+
 ## Dependencies
 
 `package-lock.json` locks every dependency, direct and transitive, so each npm install of this app gets the versions

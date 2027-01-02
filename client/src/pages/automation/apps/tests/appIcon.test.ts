@@ -13,8 +13,8 @@ vi.mock('@/app-runtime/shared/preparePicture', async (importOriginal) => {
 const FORMAT_MESSAGE = 'The icon must be a PNG, JPEG or WebP image.';
 const ICON_BYTES = 256 * 1024;
 const PRIVACY_MESSAGE =
-    "Your browser's privacy settings keep ByteChef from removing the place from photos, so pictures can't be " +
-    'uploaded here. Allow this site to read canvas data, or use another browser.';
+    "Your browser's privacy settings keep the place from being removed from photos, so pictures can't be uploaded " +
+    'here. Allow this site to read canvas data, or use another browser.';
 
 const createFile = (content: Uint8Array<ArrayBuffer>, name = 'logo.png', type = 'image/png') =>
     new File([content], name, {type});

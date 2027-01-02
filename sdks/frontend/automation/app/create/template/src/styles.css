@@ -18,6 +18,8 @@
     --inset-glint: rgba(255, 255, 255, 0.82);
     --kicker: rgba(47, 106, 74, 0.9);
     --bg-base: #e7f3ec;
+    --bg-top: color-mix(in oklab, var(--sand) 68%, white);
+    --glow: rgba(255, 255, 255, 0.8);
     --header-bg: rgba(251, 255, 248, 0.84);
     --chip-bg: rgba(255, 255, 255, 0.8);
     --chip-line: rgba(47, 106, 74, 0.18);
@@ -36,10 +38,10 @@
     --secondary: oklch(0.967 0.001 286.375);
     --secondary-foreground: oklch(0.21 0.006 285.885);
     --muted: oklch(0.967 0.001 286.375);
-    --muted-foreground: oklch(0.552 0.016 285.938);
+    --muted-foreground: oklch(0.48 0.016 285.938);
     --accent: oklch(0.967 0.001 286.375);
     --accent-foreground: oklch(0.21 0.006 285.885);
-    --destructive: oklch(0.577 0.245 27.325);
+    --destructive: oklch(0.5 0.21 27.325);
     --destructive-foreground: oklch(0.577 0.245 27.325);
     --border: oklch(0.92 0.004 286.32);
     --input: oklch(0.92 0.004 286.32);
@@ -74,6 +76,8 @@
     --inset-glint: rgba(194, 247, 238, 0.14);
     --kicker: #b8efe5;
     --bg-base: #0a1418;
+    --bg-top: var(--sand);
+    --glow: rgba(255, 255, 255, 0.1);
     --header-bg: rgba(10, 20, 24, 0.8);
     --chip-bg: rgba(13, 28, 32, 0.9);
     --chip-line: rgba(141, 229, 219, 0.24);
@@ -95,7 +99,7 @@
     --muted-foreground: oklch(0.705 0.015 286.067);
     --accent: oklch(0.274 0.006 286.033);
     --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.396 0.141 25.723);
+    --destructive: oklch(0.704 0.191 22.216);
     --destructive-foreground: oklch(0.637 0.237 25.331);
     --border: oklch(0.274 0.006 286.033);
     --input: oklch(0.274 0.006 286.033);
@@ -170,7 +174,7 @@ body {
         radial-gradient(1100px 620px at -8% -10%, var(--hero-a), transparent 58%),
         radial-gradient(1050px 620px at 112% -12%, var(--hero-b), transparent 62%),
         radial-gradient(720px 380px at 50% 115%, rgba(79, 184, 178, 0.1), transparent 68%),
-        linear-gradient(180deg, color-mix(in oklab, var(--sand) 68%, white) 0%, var(--foam) 44%, var(--bg-base) 100%);
+        linear-gradient(180deg, var(--bg-top) 0%, var(--foam) 44%, var(--bg-base) 100%);
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -184,7 +188,7 @@ body::before {
     z-index: -1;
     opacity: 0.28;
     background:
-        radial-gradient(circle at 20% 15%, rgba(255, 255, 255, 0.8), transparent 34%),
+        radial-gradient(circle at 20% 15%, var(--glow), transparent 34%),
         radial-gradient(circle at 78% 26%, rgba(79, 184, 178, 0.2), transparent 42%),
         radial-gradient(circle at 42% 82%, rgba(47, 106, 74, 0.14), transparent 36%);
 }

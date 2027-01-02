@@ -25,9 +25,7 @@ interface FileFieldI {
     tableKey: string;
 }
 
-const BYTES_PER_UNIT = 1024;
 const HELD_METHODS: CallRequestI['method'][] = ['insert', 'update'];
-const SIZE_UNITS = ['B', 'KB', 'MB', 'GB'];
 
 const fileFields = new Set<FileFieldI>();
 
@@ -53,18 +51,6 @@ export function checkFileFields(tableKey: string, method: CallRequestI['method']
     if (failedField) {
         throw new Error(getFailedFileMessage(failedField.labelText, failedField.canRetry));
     }
-}
-
-export function formatFileSize(size: number) {
-    let amount = size;
-    let unitIndex = 0;
-
-    while (amount >= BYTES_PER_UNIT && unitIndex < SIZE_UNITS.length - 1) {
-        amount /= BYTES_PER_UNIT;
-        unitIndex++;
-    }
-
-    return `${amount.toFixed(unitIndex === 0 || amount >= 10 ? 0 : 1)} ${SIZE_UNITS[unitIndex]}`;
 }
 
 export function isFileValue(value: unknown): value is FileValueI | UploadedFileI {

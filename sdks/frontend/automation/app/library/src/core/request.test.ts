@@ -125,6 +125,31 @@ describe('request', () => {
         expect(error).toMatchObject({cause: 'user left', code: 'ABORTED'});
     });
 
+    it.each([
+        ['before the call', true],
+        ['during the call', false],
+    ])('keeps the SDK error that ended the signal %s', async (_label, isEarly) => {
+        const controller = new AbortController();
+        const timeout = new BytechefAppError('TIMEOUT', 'The file was not read within two minutes');
+        const {fetch} = mockFetch(
+            (_input, init) =>
+                new Promise((_resolve, reject) => {
+                    init?.signal?.addEventListener('abort', () => reject(init.signal!.reason));
+                })
+        );
+        const request = createRequester(configWith(fetch));
+
+        if (isEarly) {
+            controller.abort(timeout);
+        }
+
+        const pending = request({method: 'GET', path: '/tools', signal: controller.signal});
+
+        controller.abort(timeout);
+
+        await expect(pending).rejects.toBe(timeout);
+    });
+
     it('returns data undefined for a 204', async () => {
         const {fetch} = mockFetch(new Response(null, {status: 204}));
         const request = createRequester(configWith(fetch));

@@ -12,7 +12,6 @@ function removeOld(): void {
     }
 }
 
-/** Remembers for ten minutes that this session has ended, so that no answer still on its way brings it back. */
 export function rememberSignOut(refreshToken: string): void {
     removeOld();
 

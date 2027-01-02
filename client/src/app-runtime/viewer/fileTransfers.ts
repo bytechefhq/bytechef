@@ -1,13 +1,13 @@
 import {isName, isRowId} from '../shared/callChecks';
-import {PictureError, UNOPENED_MESSAGE, preparePicture} from '../shared/preparePicture';
-import {UNREADABLE_MESSAGE, readPictureFile} from '../shared/readPictureFile';
-import {runWithTimeLimit} from '../shared/timeLimit';
+import {getUnpreparedFileProblem} from '../shared/fileChecks';
+import {prepareFile} from '../shared/prepareFile';
+import {PictureError} from '../shared/preparePicture';
 import {PROTOCOL_VERSION} from '../worker/protocol';
 import {CallError, SessionEndedError} from './callSender';
 import {FileError} from './fileErrors';
 import {type FilePlaceI, type LoadedPictureI, createFileReader} from './fileReader';
 import {createTurns} from './turns';
-import {type UploadI, checkFile, createUploadSender} from './uploadSender';
+import {type UploadI, createUploadSender} from './uploadSender';
 
 import type {FileAnswerType, FileProgressMessageI, WithoutRequestType} from '../frame/frameProtocol';
 import type {DownloadFileI} from './downloadFile';
@@ -40,13 +40,9 @@ interface ChosenFileI extends UploadI {
 }
 
 const MAXIMUM_WAITING_UPLOADS = 10;
-const PREPARATION_TIME = 60_000;
 const PROBLEM_CODES = ['APP_DATA_TABLE_NOT_FOUND', 'APP_DATA_TABLE_REQUEST_INVALID', 'APP_OPERATION_NOT_ALLOWED'];
 const REQUEST_KINDS = ['cancelFile', 'chooseFile', 'loadIcon', 'loadPicture', 'saveFile'];
 
-const FORMAT_MESSAGE = 'Please choose a JPEG or PNG picture';
-const HEIC_MESSAGE =
-    "This photo format (HEIC) can't be used here. Choose the photo from your photo library, or a JPEG or PNG picture.";
 const REFUSED_MESSAGE = 'The viewer does not accept this file request.';
 const TOO_MANY_UPLOADS_MESSAGE = 'Too many files are waiting to be uploaded. Try again in a moment.';
 
@@ -115,7 +111,11 @@ export function createFileTransfers({
 
     const upload = ({column, file, pictures, tableKey}: ChosenFileI): ActionType => {
         return async (signal, sendProgress) => {
-            checkFile(file, maxFileSizeBytes);
+            const problem = getUnpreparedFileProblem(file.size, maxFileSizeBytes);
+
+            if (problem) {
+                throw new FileError(problem, false);
+            }
 
             if (uploadTurns.getWaitingCount() >= MAXIMUM_WAITING_UPLOADS) {
                 throw new FileError(TOO_MANY_UPLOADS_MESSAGE, true);
@@ -260,36 +260,6 @@ export function isFileRequest({kind}: Record<string, unknown>): boolean {
 
 function isRequestId(value: unknown): value is number {
     return Number.isSafeInteger(value) && (value as number) >= 0;
-}
-
-function prepareFile(file: File, isPictures: boolean, maxFileSizeBytes: number, signal: AbortSignal) {
-    let timeoutMessage = UNREADABLE_MESSAGE;
-
-    const prepare = async (limitedSignal: AbortSignal) => {
-        const header = await readPictureFile(file, limitedSignal);
-
-        if (header === 'heic') {
-            throw new PictureError(HEIC_MESSAGE);
-        }
-
-        if (header === 'refused' || (!header && isPictures)) {
-            throw new PictureError(FORMAT_MESSAGE);
-        }
-
-        if (!header) {
-            return file;
-        }
-
-        timeoutMessage = UNOPENED_MESSAGE;
-
-        return await preparePicture(file, header, maxFileSizeBytes, limitedSignal);
-    };
-
-    return runWithTimeLimit(prepare, {
-        createError: () => new PictureError(timeoutMessage, true),
-        signal,
-        time: PREPARATION_TIME,
-    });
 }
 
 function toChosenFile({column, file, pictures, tableKey}: Record<string, unknown>): ChosenFileI | undefined {

@@ -1,7 +1,21 @@
 import {BytechefAppError, isSignInRequired} from '../core/errors';
 import {untilAborted} from '../core/request';
 import type {AppUserAuthMode} from '../core/types';
+import {
+    BUSY_MESSAGE,
+    HOST_SIZE_MESSAGE,
+    NO_SIGN_IN_MESSAGE,
+    SERVICE_FAILED_MESSAGE,
+    SIGN_IN_MESSAGE,
+} from '../files/fileTexts';
+import {
+    EMPTY_MESSAGE,
+    NOT_RECEIVED_MESSAGE,
+    UPLOADS_OFF_MESSAGE,
+    getTooLargeMessage,
+} from '../generated/pictures/fileChecks';
 import type {BytechefAuthContextI} from './authMiddleware';
+import {getErrorName} from './errorName';
 import {createFilePlaces, holdReadPlace, streamFile} from './filePlaces';
 import {readRequestBody, requireAnnouncedSize, RequestBodyError} from './requestBody';
 import {isCrossSite, isOwnOrigin} from './sameOrigin';
@@ -66,6 +80,8 @@ export interface FileRouteContextI {
 
 export type FileRouteHandler = (routeContext: FileRouteContextI) => Promise<Response>;
 
+type FindFileColumnType = (tableKey: unknown, column: unknown) => FileColumnI | undefined;
+
 interface FileQueryI {
     column: unknown;
     key: unknown;
@@ -76,7 +92,7 @@ interface FileQueryI {
 class FileRefusal extends Error {
     constructor(
         readonly status: number,
-        readonly code: string,
+        readonly code: string | undefined,
         message: string,
         readonly retryAfterSeconds?: number
     ) {
@@ -86,6 +102,12 @@ class FileRefusal extends Error {
     }
 }
 
+const APP_URL_HELP = 'Set appUrl in the options of the file handlers to the public URL of the app.';
+
+const APP_URL_MISSING_WARNING = `A file request was refused because its origin is not the address of this app. ${APP_URL_HELP}`;
+
+const APP_URL_WRONG_WARNING = `A file request was refused because appUrl is not the address people use. ${APP_URL_HELP}`;
+
 const BUSY_RETRY_SECONDS = 2;
 
 const BYTES_PER_MEGABYTE = 1024 * 1024;
@@ -93,8 +115,6 @@ const BYTES_PER_MEGABYTE = 1024 * 1024;
 const CODES_PASSED_ON_FROM_MAY_READ: readonly string[] = ['APP_CALL_LIMIT_EXCEEDED', 'APP_USER_TOKEN_INVALID'];
 
 const DEFAULT_MAX_FILE_SIZE_BYTES = 10 * BYTES_PER_MEGABYTE;
-
-const ERROR_NAME = /^[A-Za-z][A-Za-z_]{0,63}$/;
 
 const FILE_HEADERS = {
     'cache-control': 'no-store',
@@ -106,10 +126,13 @@ const FILE_HEADERS = {
 
 const LARGEST_ROW_ID = BigInt('9223372036854775807');
 
+const MAX_HINTS = 100;
+
+const MAX_HINT_NAME_LENGTH = 100;
+
 const MAX_QUERY_BYTES = 1024;
 
-const ORIGIN_WARNING =
-    'A file request was refused because its origin is not the address of this app. Set appUrl in the options of the file handlers to the public URL of the app.';
+const NO_COLUMNS_HINT = 'The columns of the file handlers are empty, so no file can be uploaded or read.';
 
 const PASSED_CODES: readonly string[] = [
     'APP_CALL_LIMIT_EXCEEDED',
@@ -133,13 +156,13 @@ const WEBP_OFFSET = 8;
 
 const ROW_ID = /^[1-9]\d{0,18}$/;
 
-const SIGN_IN_MESSAGE = 'You are not signed in. Sign in, then try again.';
-
 const VERCEL_MAX_FILE_SIZE_BYTES = 4 * BYTES_PER_MEGABYTE;
 
 const readPlaces = createFilePlaces({all: 20, person: 4, visitors: 12});
 
 const uploadPlaces = createFilePlaces({all: 10, person: 2, visitors: 0});
+
+const givenHints = new Set<string>();
 
 let hasWarnedAboutOrigin = false;
 
@@ -198,8 +221,28 @@ function isSize(value: unknown): value is number {
     return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
-function formatSize(sizeBytes: number): string {
-    return sizeBytes % BYTES_PER_MEGABYTE === 0 ? `${sizeBytes / BYTES_PER_MEGABYTE} MB` : `${sizeBytes} bytes`;
+function isProduction(): boolean {
+    try {
+        return process.env.NODE_ENV === 'production';
+    } catch {
+        return true;
+    }
+}
+
+function giveHint(hint: string): void {
+    if (isProduction() || givenHints.has(hint) || givenHints.size >= MAX_HINTS) {
+        return;
+    }
+
+    givenHints.add(hint);
+
+    console.error(hint);
+}
+
+function toHintName(name: unknown): string {
+    const text = typeof name === 'string' ? name : '';
+
+    return JSON.stringify(text.slice(0, MAX_HINT_NAME_LENGTH));
 }
 
 function notFound(): FileRefusal {
@@ -207,12 +250,7 @@ function notFound(): FileRefusal {
 }
 
 function busy(): FileRefusal {
-    return new FileRefusal(
-        429,
-        'APP_CALL_LIMIT_EXCEEDED',
-        'Too many files at once. Try again in a moment.',
-        BUSY_RETRY_SECONDS
-    );
+    return new FileRefusal(429, 'APP_CALL_LIMIT_EXCEEDED', BUSY_MESSAGE, BUSY_RETRY_SECONDS);
 }
 
 function signInNeeded(): FileRefusal {
@@ -233,19 +271,21 @@ function jsonResponse(body: unknown, status: number, retryAfterSeconds?: number)
     return Response.json(body, {headers, status});
 }
 
-function nameOf(error: unknown): string {
-    const name = error instanceof BytechefAppError ? error.code : error instanceof Error ? error.name : '';
-
-    return ERROR_NAME.test(name) ? name : 'UNKNOWN';
+function toColumnText({column, tableKey}: FileColumnI): string {
+    return `the File column ${JSON.stringify(column)} of ${JSON.stringify(tableKey)}`;
 }
 
-function serviceFailed(message: string): FileRefusal {
-    console.error(message);
-
-    return new FileRefusal(502, 'FILE_SERVICE_FAILED', "Files can't be reached right now. Please try again later.");
+function toRequestText(fileColumn: FileColumnI | undefined): string {
+    return fileColumn === undefined ? 'file request' : `file request for ${toColumnText(fileColumn)}`;
 }
 
-function toRefusal(error: unknown, request: Request): FileRefusal {
+function serviceFailed(...details: [message: string, error?: unknown]): FileRefusal {
+    console.error(...details);
+
+    return new FileRefusal(502, 'FILE_SERVICE_FAILED', SERVICE_FAILED_MESSAGE);
+}
+
+function toRefusal(error: unknown, request: Request, fileColumn: FileColumnI | undefined): FileRefusal {
     if (error instanceof FileRefusal) {
         return error;
     }
@@ -272,27 +312,48 @@ function toRefusal(error: unknown, request: Request): FileRefusal {
     }
 
     if (request.signal.aborted) {
-        return new FileRefusal(408, 'APP_FILE_NOT_RECEIVED', 'The file was not received completely. Please try again.');
+        return new FileRefusal(408, 'APP_FILE_NOT_RECEIVED', NOT_RECEIVED_MESSAGE);
     }
 
-    return serviceFailed(`A file request failed: ${nameOf(error)}`);
+    return serviceFailed(`A ${toRequestText(fileColumn)} failed: ${getErrorName(error)}`);
 }
 
 function createFileHandler(
     options: FileRouteOptionsI,
-    handle: (routeContext: FileRouteContextI) => Promise<Response>
+    handle: (routeContext: FileRouteContextI, findFileColumn: FindFileColumnType) => Promise<Response>
 ): FileRouteHandler {
     requireValidOptions(options);
 
     return async (routeContext) => {
+        let fileColumn: FileColumnI | undefined;
+
+        const findFileColumn: FindFileColumnType = (tableKey, column) => {
+            fileColumn = options.columns.find(
+                (listedColumn) => listedColumn.tableKey === tableKey && listedColumn.column === column
+            );
+
+            return fileColumn;
+        };
+
         try {
-            return await handle(routeContext);
+            return await handle(routeContext, findFileColumn);
         } catch (error) {
-            const {code, message, retryAfterSeconds, status} = toRefusal(error, routeContext.request);
+            const {code, message, retryAfterSeconds, status} = toRefusal(error, routeContext.request, fileColumn);
 
             return jsonResponse({code, message}, status, retryAfterSeconds);
         }
     };
+}
+
+function getOriginWarning(request: Request, appUrl: string | undefined): string | undefined {
+    if (appUrl === undefined) {
+        return isCrossSite(request, appUrl) ? APP_URL_MISSING_WARNING : undefined;
+    }
+
+    const {headers} = request;
+    const isSentByApp = headers.get('sec-fetch-site') === 'same-origin' && URL.canParse(headers.get('origin') ?? '');
+
+    return isSentByApp ? APP_URL_WRONG_WARNING : undefined;
 }
 
 function requireOwnOrigin(request: Request, appUrl: string | undefined): void {
@@ -300,25 +361,25 @@ function requireOwnOrigin(request: Request, appUrl: string | undefined): void {
         return;
     }
 
-    if (appUrl === undefined && !hasWarnedAboutOrigin && isCrossSite(request, appUrl)) {
+    const warning = getOriginWarning(request, appUrl);
+
+    if (warning !== undefined && !hasWarnedAboutOrigin) {
         hasWarnedAboutOrigin = true;
 
-        console.error(ORIGIN_WARNING);
+        console.error(warning);
     }
 
     throw new FileRefusal(403, 'ORIGIN_NOT_ALLOWED', 'Files can be sent and read from the app itself only.');
 }
 
 function requireContentType(request: Request, expected: string): void {
-    const [contentType = ''] = (request.headers.get('content-type') ?? '').split(';');
+    const contentType = request.headers.get('content-type') ?? '';
+    const [type = ''] = contentType.split(';');
+    const trimmedType = type.trim();
 
-    if (contentType.trim().toLowerCase() !== expected) {
+    if (trimmedType.toLowerCase() !== expected) {
         throw new FileRefusal(415, 'UNSUPPORTED_MEDIA_TYPE', `The Content-Type must be ${expected}`);
     }
-}
-
-function findColumn(columns: readonly FileColumnI[], tableKey: unknown, column: unknown): FileColumnI | undefined {
-    return columns.find((fileColumn) => fileColumn.tableKey === tableKey && fileColumn.column === column);
 }
 
 function toUploadStatus(user: BytechefAuthContextI['user'], userAuthMode: AppUserAuthMode): FileLimitI['uploadStatus'] {
@@ -363,9 +424,27 @@ function toBodyRefusal(error: unknown, maxFileSizeBytes: number): unknown {
         return error;
     }
 
-    return error.failure === 'TOO_LARGE'
-        ? new FileRefusal(413, 'APP_FILE_TOO_LARGE', `The file is larger than ${formatSize(maxFileSizeBytes)}`)
-        : new FileRefusal(408, 'APP_FILE_NOT_RECEIVED', 'The file was not received completely. Please try again.');
+    if (error.failure === 'NOT_RECEIVED') {
+        return new FileRefusal(408, 'APP_FILE_NOT_RECEIVED', NOT_RECEIVED_MESSAGE);
+    }
+
+    return error.cause === undefined
+        ? new FileRefusal(413, 'APP_FILE_TOO_LARGE', getTooLargeMessage(maxFileSizeBytes))
+        : new FileRefusal(413, undefined, HOST_SIZE_MESSAGE);
+}
+
+async function readBody(request: Request, maxBytes: number, fileColumn?: FileColumnI): Promise<Blob> {
+    try {
+        return await readRequestBody(request, maxBytes);
+    } catch (error) {
+        const cause = error instanceof RequestBodyError && error.failure === 'NOT_RECEIVED' ? error.cause : undefined;
+
+        if (cause !== undefined && !request.signal.aborted) {
+            console.error(`The body of a ${toRequestText(fileColumn)} broke off: ${getErrorName(cause)}`);
+        }
+
+        throw error;
+    }
 }
 
 function toRowId(rowId: unknown): string | undefined {
@@ -378,7 +457,7 @@ async function readFileQuery(request: Request): Promise<FileQueryI> {
     let body: Blob;
 
     try {
-        body = await readRequestBody(request, MAX_QUERY_BYTES);
+        body = await readBody(request, MAX_QUERY_BYTES);
     } catch (error) {
         if (error instanceof RequestBodyError && error.failure === 'TOO_LARGE') {
             throw new FileRefusal(413, 'REQUEST_TOO_LARGE', 'The request is too large');
@@ -408,7 +487,13 @@ function isPassedOnFromMayRead(error: unknown): boolean {
     return error instanceof BytechefAppError && CODES_PASSED_ON_FROM_MAY_READ.includes(error.code);
 }
 
-async function requireMayRead(mayRead: MayRead, read: FileReadI, signal: AbortSignal): Promise<void> {
+async function requireMayRead(fileColumn: FileColumnI, read: FileReadI, signal: AbortSignal): Promise<void> {
+    const {mayRead} = fileColumn;
+
+    if (mayRead === undefined) {
+        return;
+    }
+
     let isAllowed: boolean;
 
     try {
@@ -418,7 +503,11 @@ async function requireMayRead(mayRead: MayRead, read: FileReadI, signal: AbortSi
             throw error;
         }
 
-        throw serviceFailed(`mayRead of a File column failed: ${nameOf(error)}`);
+        const message = `mayRead of ${toColumnText(fileColumn)} failed: ${getErrorName(error)}`;
+
+        throw isProduction() || error instanceof BytechefAppError
+            ? serviceFailed(message)
+            : serviceFailed(message, error);
     }
 
     if (isAllowed !== true) {
@@ -438,13 +527,12 @@ function isShownPicture(bytes: Uint8Array): boolean {
     );
 }
 
-/**
- * `GET /api/files/uploads`: how large a file may be, and whether this visitor may upload at all. Answers 404 while
- * `columns` is empty.
- */
+/** `GET /api/files/uploads`: answers how large a file may be and whether this visitor may upload at all. */
 export function fileLimitHandler(options: FileRouteOptionsI): FileRouteHandler {
     return createFileHandler(options, async ({context}) => {
         if (options.columns.length === 0) {
+            giveHint(NO_COLUMNS_HINT);
+
             throw notFound();
         }
 
@@ -452,20 +540,22 @@ export function fileLimitHandler(options: FileRouteOptionsI): FileRouteHandler {
     });
 }
 
-/**
- * `POST /api/files/uploads?key=&column=`: passes the file in the body on to ByteChef and answers 201 with the upload, which
- * an insert or an update takes as the value of the column. The body is `application/octet-stream` and the name comes
- * percent-encoded in `X-ByteChef-File-Name`. Everything is checked before the body is read. The bytes go on as they are, so
- * a photo keeps the place where it was taken.
- */
+/** `POST /api/files/uploads?key=&column=`: passes the file in the body on to ByteChef and answers 201 with the upload. */
 export function uploadFileHandler(options: FileRouteOptionsI): FileRouteHandler {
-    return createFileHandler(options, async ({context, request}) => {
+    return createFileHandler(options, async ({context, request}, findFileColumn) => {
         requireOwnOrigin(request, options.appUrl);
 
         const {searchParams} = new URL(request.url);
-        const fileColumn = findColumn(options.columns, searchParams.get('key'), searchParams.get('column'));
+        const columnName = searchParams.get('column');
+        const key = searchParams.get('key');
+
+        const fileColumn = findFileColumn(key, columnName);
 
         if (fileColumn?.upload !== true) {
+            giveHint(
+                `The File column ${toHintName(columnName)} of ${toHintName(key)} is not in the columns of the file handlers with upload: true, so an upload was refused.`
+            );
+
             throw notFound();
         }
 
@@ -473,7 +563,7 @@ export function uploadFileHandler(options: FileRouteOptionsI): FileRouteHandler 
         const {bytechef, user} = context;
 
         if (uploadStatus === 'NO_SIGN_IN') {
-            throw noSignIn("Files can't be added here, because this app has no sign-in.");
+            throw noSignIn(NO_SIGN_IN_MESSAGE);
         }
 
         if (user === undefined) {
@@ -483,7 +573,7 @@ export function uploadFileHandler(options: FileRouteOptionsI): FileRouteHandler 
         requireContentType(request, 'application/octet-stream');
 
         if (maxFileSizeBytes === 0) {
-            throw new FileRefusal(413, 'APP_FILE_TOO_LARGE', 'Files cannot be uploaded on this server');
+            throw new FileRefusal(413, 'APP_FILE_TOO_LARGE', UPLOADS_OFF_MESSAGE);
         }
 
         try {
@@ -500,10 +590,10 @@ export function uploadFileHandler(options: FileRouteOptionsI): FileRouteHandler 
         }
 
         try {
-            const file = await readRequestBody(request, maxFileSizeBytes);
+            const file = await readBody(request, maxFileSizeBytes, fileColumn);
 
             if (file.size === 0) {
-                throw new FileRefusal(400, 'APP_FILE_EMPTY', 'The file is empty');
+                throw new FileRefusal(400, 'APP_FILE_EMPTY', EMPTY_MESSAGE);
             }
 
             const {column, rows, tableKey} = fileColumn;
@@ -520,26 +610,27 @@ export function uploadFileHandler(options: FileRouteOptionsI): FileRouteHandler 
     });
 }
 
-/**
- * `POST /api/files/content` with `{key, rowId, column, purpose}` as JSON: the file of a row, always as an attachment of the
- * type `application/octet-stream`, so that an uploaded web page never runs as a page of the app. With the purpose `SHOW`
- * only a JPEG, PNG or WebP picture is given out, since ByteChef lists only the other reads in the activity of the app. A file
- * that is missing, that `mayRead` refuses or whose column is not listed answers the same 404.
- */
+/** `POST /api/files/content` with `{key, rowId, column, purpose}` as JSON: gives the file of a row out as an attachment. */
 export function readFileHandler(options: FileRouteOptionsI): FileRouteHandler {
-    return createFileHandler(options, async ({context, request}) => {
+    return createFileHandler(options, async ({context, request}, findFileColumn) => {
         requireOwnOrigin(request, options.appUrl);
 
         if (options.columns.length === 0) {
+            giveHint(NO_COLUMNS_HINT);
+
             throw notFound();
         }
 
         requireContentType(request, 'application/json');
 
         const {column: columnName, key, purpose, rowId} = await readFileQuery(request);
-        const fileColumn = findColumn(options.columns, key, columnName);
+        const fileColumn = findFileColumn(key, columnName);
 
         if (fileColumn === undefined) {
+            giveHint(
+                `The File column ${toHintName(columnName)} of ${toHintName(key)} is not in the columns of the file handlers, so a read was refused.`
+            );
+
             throw notFound();
         }
 
@@ -563,13 +654,11 @@ export function readFileHandler(options: FileRouteOptionsI): FileRouteHandler {
             throw busy();
         }
 
-        const {column, mayRead, rows, tableKey} = fileColumn;
+        const {column, rows, tableKey} = fileColumn;
         const place = holdReadPlace(free, request.signal);
 
         try {
-            if (mayRead !== undefined) {
-                await requireMayRead(mayRead, {context, rowId}, place.signal);
-            }
+            await requireMayRead(fileColumn, {context, rowId}, place.signal);
 
             const file = await bytechef.tables[rows].getFile(tableKey, rowId, column, {purpose, signal: place.signal});
             const bytes = new Uint8Array(await file.arrayBuffer());

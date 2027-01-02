@@ -215,8 +215,10 @@ live on the app's draft and ship with the project's next version.
   table, also when the need has an `ownerColumn`. Tell the person before you pass `--accept`.
 - A table need lists a column that holds files in `columns` as `FILE`, and also in `writableColumns` when people add
   files. A `FILE` column can't be the `ownerColumn`, a server-set value or a column of a linked table. An app that
-  ByteChef runs uses the blocks `FileInput`, `Picture` and `FileButton` for them. The two routes below are for an app on
-  its own host.
+  ByteChef runs uses the blocks `FileInput`, `Picture` and `FileButton` for them. An app on its own host that was made
+  from the template has parts with the same names. Follow the recipe "Files of a row" in the app's `AGENTS.md`: it opens
+  only the columns you list, and you decide for each one who may open its files. Never open a column to everybody only to
+  make an error go away.
 
   ```json
   {
@@ -232,26 +234,26 @@ live on the app's draft and ship with the project's next version.
   }
   ```
 
-  With the SDK, call `uploadFile` and `getFile` of `tables.own` or `tables.all`. Without it, call the two routes from the
-  app's server code, with `Authorization: Bearer <app key>` and the person's token in `X-ByteChef-User-Token`.
-  `rows` is `OWN` for a need with an `ownerColumn`, else `ALL`:
-
-  - `POST /api/app/v1/tables/{key}/uploads?rows=OWN&column=photo` stores a file. The body is the file, as
-    `application/octet-stream`, and the header `X-ByteChef-File-Name` holds its name, percent-encoded as UTF-8. The answer
-    has an `uploadId`. An insert or an update takes the file with `{"photo": {"uploadId": "..."}}`; `null` in an update
-    removes it. It always needs a signed-in person, else 401 `APP_USER_REQUIRED`. By default a file has up to 10 MB.
-  - `POST /api/app/v1/tables/{key}/files?rows=OWN` with `{"rowId": ..., "column": "photo"}` answers the file, as an
-    attachment. Add `"purpose": "SHOW"` when the app only shows it; without it, the read is listed in the app's activity.
-  - When the app's server sends a file on to a browser, copy these four headers of ByteChef's answer unchanged:
-    `Content-Type`, `Content-Disposition`, `X-Content-Type-Options` and `Content-Security-Policy`. Never set
-    `Content-Disposition` to `inline`. An uploaded file can be a web page with a script, and without these headers it runs
-    as a page of the app.
+  - Without the template, call `uploadFile` and `getFile` of `tables.own` or `tables.all` in the SDK. Without the SDK, call
+    `POST /api/app/v1/tables/{key}/uploads?rows=OWN&column=photo` (the file as `application/octet-stream`, its name
+    percent-encoded in `X-ByteChef-File-Name`) and `POST /api/app/v1/tables/{key}/files?rows=OWN` (JSON with `rowId`,
+    `column` and, when the app only shows the file, `"purpose": "SHOW"`) from the app's server, with
+    `Authorization: Bearer <app key>` and the person's token in `X-ByteChef-User-Token`. `rows` is `OWN` for a need with an
+    `ownerColumn`, else `ALL`.
+  - An upload always needs a signed-in person and gives an `uploadId`. An insert or an update takes the file with
+    `{"photo": {"uploadId": "..."}}`; `null` in an update removes it. By default a file has up to 10 MB, and on Vercel an app
+    made from the template takes up to 4 MB.
+  - A route of your own checks who may see the row before it gives out its file, and copies these four headers of
+    ByteChef's answer unchanged: `Content-Type`, `Content-Disposition`, `X-Content-Type-Options` and
+    `Content-Security-Policy`. Never use `inline` in `Content-Disposition`. An uploaded file can be a web page with a
+    script, and without these headers it runs as a page of the app.
   - Show a file inside a page, for example in an `<img>`, only when `isPicture` in the row or in the upload's answer is
     `true`. Never decide by `type`: it can come from the file's name. Offer every other file as a download.
   - Never open a file from a `blob:` or `data:` URL in a tab or a frame: it runs as a page of the app, without those
     headers. Save it with a download link.
-  - A photo keeps the place where it was taken, and whoever opens the file can read it. Tell the person, and remove the
-    place in the app before the upload when others should not see it.
+  - `FileInput` removes the place where a JPEG, PNG or WebP photo was taken. Videos and other files keep it, and so does
+    every file that an app's own code sends to ByteChef. Tell the person, and remove it before the upload when others
+    should not see it.
   - Both answer 429 with `Retry-After` over their limits. All visitors without a sign-in share one limit for reads, 4 at
     once and 600 per minute. Keep copies of the pictures of a public page on the app's server.
   - Files are not checked for viruses, and whoever may see a row may open its file. Tell the person before you pass

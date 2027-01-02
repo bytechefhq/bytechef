@@ -1,14 +1,17 @@
 # @bytechef/app
 
-`@bytechef/app` is the server-side SDK for ByteChef Apps. Each instance of an app holds one key that works only against
-ByteChef, and an instance can sign its users in through ByteChef. An administrator allow-lists what the app may do: the API collections it can call, the workflows it can start, the
-connections it can use and the actions, tools and proxy requests on each connection. Everything else is refused by
-ByteChef, whatever the app asks for. The key stays on your server and never reaches the browser.
+`@bytechef/app` is the SDK for ByteChef Apps. It runs on the server of your app; only `@bytechef/app/files` is made for the
+browser. Each instance of an app holds one key that works only against ByteChef, and an instance can sign its users in
+through ByteChef. An administrator allow-lists what the app may do: the API collections it can call, the workflows it can
+start, the connections it can use and the actions, tools and proxy requests on each connection. Everything else is refused
+by ByteChef, whatever the app asks for. The key stays on your server and never reaches the browser.
 
 - **Core client** - API Platform endpoints, workflows, actions, tools, data tables, and a proxy for raw API calls, from any
   server-side JavaScript, plus `context` (the instance's settings) and `auth` (the sign-in flow).
 - **TanStack Start** - a middleware (`@bytechef/app/tanstack-start`) and ready-made server functions
   (`@bytechef/app/tanstack-start/server-fns`).
+- **Files in the browser** - `@bytechef/app/files` uploads a file, loads a picture and downloads a file through two routes of
+  your app.
 - **Vercel AI SDK** - one call turns the app's tools and workflows into tools for `generateText`.
 
 ## Install
@@ -333,7 +336,8 @@ const response = await signedIn.tables.own.getFile('requests', request.id, 'phot
 ```
 
 - **`uploadFile` sends the bytes as they are, so a photo keeps the place where it was taken.** Remove it before the call
-  when others should not see it.
+  when others should not see it. `uploadFile` of [`@bytechef/app/files`](#files-in-the-browser) does that in the browser for
+  JPEG, PNG and WebP pictures.
 - **Only a signed-in person can upload,** with `own` and with `all`, also in an app that is open to visitors. Without a
   `userToken` the call throws `APP_USER_REQUIRED` (401). `getFile` needs one only where `list` does.
 - **An upload belongs to a row only after an `insert` or an `update` took it,** by the same person. Pass the answer of
@@ -676,21 +680,31 @@ export const fileOptions: FileRouteOptionsI = {
 import {fileLimitHandler, uploadFileHandler} from '@bytechef/app/tanstack-start';
 import {createFileRoute} from '@tanstack/react-router';
 
+import {withUser} from '../../../server/bytechef';
 import {fileOptions} from '../../../server/files';
 
 export const Route = createFileRoute('/api/files/uploads')({
-    server: {handlers: {GET: fileLimitHandler(fileOptions), POST: uploadFileHandler(fileOptions)}},
+    server: {
+        handlers: {GET: fileLimitHandler(fileOptions), POST: uploadFileHandler(fileOptions)},
+        middleware: [withUser],
+    },
 });
 ```
 
-They need `bytechefRequestMiddleware()` in `src/start.ts`.
+They need `bytechefRequestMiddleware()` in `src/start.ts`. `withUser` is the second of the two middleware it returns, the
+same object that `src/start.ts` registers: `export const [, withUser] = requestMiddleware`. Start runs it once per request.
+List it in the route, because the handlers need the types of its `context`: the command `tsr generate` writes a route tree
+without the types of `src/start.ts`, and the route then does not compile without it.
 
 - **`columns` opens the routes.** Everything that is not in the list answers 404, and so does everything while the list is
-  empty. `rows` is `own` or `all`, as in `tables.own` and `tables.all`. `upload: true` lets signed-in people add a file.
+  empty. Outside of production the log of the app says once which column took no upload, and which one was read without
+  being in the list. `rows` is `own` or `all`, as in `tables.own` and `tables.all`. `upload: true` lets signed-in people add
+  a file.
 - **With `rows: 'all'` you say who may read the file of a row.** ByteChef opens every row the app may read, and row ids
   are easy to guess. So `mayRead({context, rowId})` must return `true` only for a row that this person sees in the app;
   otherwise the answer is the 404 of a missing file. `everyRow` as `mayRead` opens the files of all rows. With
-  `rows: 'own'` ByteChef checks the person, and `mayRead` is optional. When `mayRead` throws, no file is given out.
+  `rows: 'own'` ByteChef checks the person, and `mayRead` is optional. When `mayRead` throws, no file is given out, and
+  outside of production the log of the app shows the error.
   Let errors of ByteChef through: "too many calls" and "sign in again" reach the browser as 429 and 401.
 - **`rowId` is always text,** so compare it with `String(row.id)`. `mayRead` runs for every file, so for each picture of a
   list: keep it quick.
@@ -700,16 +714,17 @@ They need `bytechefRequestMiddleware()` in `src/start.ts`.
   handler is made.
 - **An upload** is the file itself as `application/octet-stream`, with its name percent-encoded in
   `X-ByteChef-File-Name`. The bytes are passed on as they are, so a photo keeps the place where it was taken unless the
-  browser removes it before.
-- **Renew the sign-in right before each upload:** call `GET /api/files/uploads` with the header
-  `X-ByteChef-File-Upload: 1`, and let it finish. A token that ended during a long upload would sign the person out.
+  browser removes it before, as [`@bytechef/app/files`](#files-in-the-browser) does.
+- **Renew the sign-in right before each upload** when you don't use `@bytechef/app/files`, which does it: call
+  `GET /api/files/uploads` with the header `X-ByteChef-File-Upload: 1`, and let it finish. A token that ended during a long
+  upload would sign the person out.
 - **A file always comes as an attachment of the type `application/octet-stream`,** so an uploaded web page never runs as a
   page of your app. With the purpose `SHOW` only JPEG, PNG and WebP pictures are given out, because ByteChef does not list
   these reads in the activity of the app.
 - **Behind a proxy that changes the host, set `appUrl`** (`APP_URL` in the example) to the public URL, here and in
   `bytechefRequestMiddleware({appUrl})`, with the same value. The handlers accept a `POST` only from the app's own origin,
-  so every file call is 403 without it, and the log of the app says so once. With
-  `appUrl` set, a preview deployment under another address refuses file calls.
+  so every file call is 403 without it, and the log of the app says so once, also when `appUrl` is not the address people
+  use. With `appUrl` set, a preview deployment under another address refuses file calls.
 - **The largest file** is ByteChef's limit, and 4 MB when the variable `VERCEL` is set, since a Vercel function takes
   4.5 MB. `maxFileSizeBytes` in the options replaces the 4 MB, but never goes above ByteChef's limit. If your Vercel
   project hides its system variables, set it yourself.
@@ -730,8 +745,70 @@ They need `bytechefRequestMiddleware()` in `src/start.ts`.
 | `UNSUPPORTED_MEDIA_TYPE` | 415    | The `Content-Type` is another than `application/octet-stream` or, for a read, `application/json`           |
 | `FILE_SERVICE_FAILED`    | 502    | Everything else that goes wrong at ByteChef, or a `mayRead` that throws; the code is in the log of the app |
 
-An upload that did not arrive completely within two minutes answers 408 `APP_FILE_NOT_RECEIVED`. When a browser goes away
-during a call, TanStack Start writes `Error: aborted` to the log of the app; nothing is wrong then.
+The log of the app names the table, the column and the code of a call that failed. Apart from what your own `mayRead`
+throws during development, it never names the person, the row or the file.
+
+An upload that did not arrive completely within two minutes answers 408 `APP_FILE_NOT_RECEIVED`, and one that the server of
+your host stops with its own 413 answers 413 with a `message` but no `code`, so that the browser part can tell it from the
+limit of the app. When a browser goes away during a call, TanStack Start writes `Error: aborted` to the log of the app;
+nothing is wrong then.
+
+### Files in the browser
+
+`@bytechef/app/files` holds the browser's part of the file routes. It has no React and no secrets, and importing it on the
+server does no harm. An app made with `create-bytechef-app` has a field, a picture and a download button built on it, so use
+those there.
+
+| Function                                                                | Result                                                                                    |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `uploadFile({tableKey, column, file, pictures?, onProgress?, signal?})` | The upload, `{uploadId, name, size, type, isPicture}`, which an insert or an update takes |
+| `loadPicture({tableKey, column, rowId, signal?})`                       | A `Blob` with a JPEG, PNG or WebP picture, for an `<img>`                                 |
+| `downloadFile({tableKey, column, rowId, signal?})`                      | Nothing; the browser downloads the file under its cleaned name                            |
+| `formatFileSize(bytes)`                                                 | A text such as `79 KB`                                                                    |
+| `getBusyFileMessage(label)`, `getFailedFileMessage(label, canRetry)`    | Texts for a form that waits for its file                                                  |
+
+```ts
+import {FileError, uploadFile} from '@bytechef/app/files';
+
+export async function sendPhoto(file: File, showMessage: (message: string) => void) {
+    try {
+        return await uploadFile({
+            column: 'photo',
+            file,
+            onProgress: (state, percent) =>
+                showMessage(state === 'sending' ? `Uploading ${percent}%` : 'Getting ready'),
+            pictures: true,
+            tableKey: 'requests',
+        });
+    } catch (error) {
+        showMessage(error instanceof FileError ? error.message : 'The file was not uploaded');
+
+        return undefined;
+    }
+}
+```
+
+- **The addresses are fixed:** `/api/files/uploads` and `/api/files/content`, with the three handlers above behind them. What
+  a person may add or open is decided there, never in the browser.
+- **A JPEG, PNG or WebP picture is drawn again before it is sent.** It loses the place where it was taken, has at most 2,048
+  pixels on the longer side, and is made smaller until it fits the limit. The original is not stored. HEIC, AVIF, GIF and
+  TIFF files are refused in every field, and so are pictures of the three formats that can't be read. Every other file is
+  sent as it is, so a video keeps its place. With `pictures: true` only the three formats are taken.
+- **A `FileError` has a text for the person** in `message`. `canRetry` says whether the same can work again, `needsSignIn`
+  that the person has to sign in first; open the sign-in in a new tab when a filled form should stay. `code` is that of the
+  route, when it gave one. After you abort the `signal`, the call fails with the reason of the signal instead.
+- **The calls wait for each other,** because ByteChef limits them: one upload, one download and three pictures at a time.
+  After a 429 they wait and ask again by themselves.
+- **Show the `Blob` of `loadPicture` only in the `src` of an `<img>`,** and release its address when the picture goes away.
+  Never open a file from a `blob:` address in a tab or a frame. The type of the `Blob` comes from its bytes: a file that is no
+  JPEG, PNG or WebP fails, whatever its name or type says.
+- **A host that takes less than the limit you gave** answers 413 without a code. A picture above 4 MB is then made smaller
+  and sent once more, and later pictures are made to fit 4 MB at once. For another file the error says that the host does
+  not accept a file of this size.
+- **What can sign a person out:** the sign-in is renewed during a request, and the browser gets the new session with the
+  answer. When a person leaves the page, or your code ends a server function, at that moment, the answer is lost, and the
+  old session can end. The functions here avoid it: they let a request that is still waiting for its answer finish, for up
+  to 30 seconds, while the page is open.
 
 ## Vercel AI SDK
 
@@ -797,9 +874,9 @@ your app's decisions; ByteChef governs only what the tools can do.
 
 ## Runtimes
 
-The core needs Node 20.19 or later. TanStack Start and the AI SDK need Node 22.12 or later, which is what their own
-packages require. The core uses only `fetch`, `AbortController`, `TextEncoder`/`TextDecoder` and `atob`/`btoa`, so it
-should run on any runtime that provides them; CI runs it on Node 22.
+The core needs Node 20.19 or later. TanStack Start and the AI SDK need Node 22.12 or later, which is what their own packages
+require. `@bytechef/app/files` runs in browsers. The core uses only `fetch`, `AbortController`, `TextEncoder`/`TextDecoder`
+and `atob`/`btoa`, so it should run on any runtime that provides them; CI runs it on Node 22.
 
 ## License
 

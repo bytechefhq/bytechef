@@ -42,6 +42,8 @@ const ORIGIN_WARNING =
 
 const SAME_ORIGIN = {'sec-fetch-site': 'same-origin'};
 
+const WAIT = {timeout: 5000};
+
 type AnswerType = (url: URL, init: RequestInit | undefined) => Promise<Response> | Response;
 
 interface CallI {
@@ -180,10 +182,23 @@ function untouchable(): ReadableStream<Uint8Array> {
     );
 }
 
-function openBody(): ReadableStream<Uint8Array> {
+function openBody(onRead: () => void): ReadableStream<Uint8Array> {
     return new ReadableStream<Uint8Array>({
+        pull() {
+            onRead();
+
+            return new Promise(() => undefined);
+        },
         start(controller) {
             controller.enqueue(new Uint8Array([1]));
+        },
+    });
+}
+
+function failingBody(error: Error): ReadableStream<Uint8Array> {
+    return new ReadableStream<Uint8Array>({
+        pull() {
+            throw error;
         },
     });
 }
@@ -274,15 +289,21 @@ describe('who may do what', () => {
         const app = new App();
 
         await app.upload(own(), {login: 'ada'});
-        await app.read(all(), {login: 'bob'});
+        await app.upload(all(), {login: 'bob'});
+        await app.read(own(), {login: 'cleo'});
+        await app.read(all(), {login: 'dora'});
 
         expect(app.fileCalls.map(({url}) => `${url.pathname}${url.search}`)).toEqual([
             '/api/app/v1/tables/requests/uploads?column=photo&rows=OWN',
+            '/api/app/v1/tables/requests/uploads?column=photo&rows=ALL',
+            '/api/app/v1/tables/requests/files?rows=OWN',
             '/api/app/v1/tables/requests/files?rows=ALL',
         ]);
         expect(app.fileCalls.map(({init}) => new Headers(init!.headers).get('x-bytechef-user-token'))).toEqual([
             'ada',
             'bob',
+            'cleo',
+            'dora',
         ]);
     });
 
@@ -324,6 +345,105 @@ describe('the list of columns', () => {
         }
     );
 
+    it('tells the author once per column that it takes no upload', async () => {
+        const app = new App();
+        const hint = 'in the columns of the file handlers with upload: true, so an upload was refused.';
+
+        for (const options of [own({upload: false}), own({upload: undefined}), {columns: []}]) {
+            await app.upload(options, {login: 'ada'});
+        }
+
+        await app.upload(own(), {login: 'ada'}, 'key=requests&column=other');
+        await app.upload(own(), {login: 'ada'});
+
+        expect(consoleError.mock.calls).toEqual([
+            [`The File column "photo" of "requests" is not ${hint}`],
+            [`The File column "other" of "requests" is not ${hint}`],
+        ]);
+    });
+
+    it('tells the author once per column that a read was refused because it is not listed', async () => {
+        const app = new App();
+        const hint = 'is not in the columns of the file handlers, so a read was refused.';
+
+        await app.read(own(), {login: 'ada'}, {column: 'other'});
+        await app.read(own(), {login: 'ada'}, {column: 'other', rowId: '6'});
+        await app.read(own(), {}, {key: 'orders'});
+        await app.read(own({mayRead: () => false}), {login: 'ada'});
+        await app.read(own({upload: false}), {login: 'ada'});
+
+        expect(consoleError.mock.calls).toEqual([
+            [`The File column "other" of "requests" ${hint}`],
+            [`The File column "photo" of "orders" ${hint}`],
+        ]);
+    });
+
+    it('tells the author once that no column is open, when the browser reads a file', async () => {
+        const app = new App();
+
+        await app.read({columns: []}, {login: 'ada'});
+        await app.read({columns: []});
+
+        expect(consoleError.mock.calls).toEqual([
+            ['The columns of the file handlers are empty, so no file can be uploaded or read.'],
+        ]);
+    });
+
+    it('tells the author once that no column is open, when the browser asks for the limit', async () => {
+        const app = new App();
+
+        await app.limit(own(), {login: 'ada'});
+
+        expect(consoleError).not.toHaveBeenCalled();
+
+        await app.limit({columns: []}, {login: 'ada'});
+        await app.limit({columns: []});
+
+        expect(consoleError.mock.calls).toEqual([
+            ['The columns of the file handlers are empty, so no file can be uploaded or read.'],
+        ]);
+    });
+
+    it('logs neither the name of the file nor the person, and no more than 100 columns with short names', async () => {
+        const app = new App();
+
+        await app.upload(
+            own(),
+            {headers: uploadHeaders({'x-bytechef-file-name': 'diagnosis.pdf'}), login: 'ada'},
+            'key=x'
+        );
+
+        for (let index = 0; index < 110; index++) {
+            await app.upload(own(), {login: 'ada'}, `key=x&column=${index}%0A${'y'.repeat(500)}`);
+        }
+
+        const lines = consoleError.mock.calls.map((call: unknown[]) => String(call[0]));
+
+        expect(lines).toHaveLength(100);
+        expect(lines.filter((line: string) => /diagnosis|ada|\n/.test(line) || line.length > 300)).toEqual([]);
+    });
+
+    it('logs nothing in production', async () => {
+        vi.stubEnv('NODE_ENV', 'production');
+
+        const app = new App();
+
+        await app.upload({columns: []}, {login: 'ada'});
+        await app.limit({columns: []}, {login: 'ada'});
+        await app.read({columns: []}, {login: 'ada'});
+        await app.read(own(), {login: 'ada'}, {column: 'other'});
+
+        expect(consoleError).not.toHaveBeenCalled();
+    });
+
+    it('logs nothing for an upload from another origin', async () => {
+        await new App().upload(own({upload: false}), {headers: {...uploadHeaders(), 'sec-fetch-site': 'cross-site'}});
+
+        expect(consoleError.mock.calls.filter((call: unknown[]) => String(call[0]).includes('File column'))).toEqual(
+            []
+        );
+    });
+
     it.each([undefined, false, 'yes'])('answers an upload to a column with upload: %s with 404', async (upload) => {
         const options = own({upload: upload as boolean});
 
@@ -354,7 +474,6 @@ describe('the list of columns', () => {
 
         expect(seen[0]![0]).toBe(404);
         expect(app.fileCalls).toHaveLength(0);
-        expect(consoleError).not.toHaveBeenCalled();
     });
 
     it('tells mayRead who asks for which row', async () => {
@@ -379,6 +498,28 @@ describe('the list of columns', () => {
             purpose: 'SAVE',
             rowId: '5',
         });
+    });
+
+    it.each([
+        ['a visitor', 'SAVE', undefined],
+        ['a visitor', 'SHOW', undefined],
+        ['a signed-in person', 'SAVE', 'ada'],
+        ['a signed-in person', 'SHOW', 'ada'],
+    ])('gives %s only the row that mayRead allows with the purpose %s', async (_label, purpose, login) => {
+        const mayRead = vi.fn(async ({rowId}: FileReadI) => rowId === '5');
+        const options = all({mayRead, visitors: true} as Partial<FileColumnI>);
+        const app = new App();
+
+        expect((await app.read(options, {login}, {purpose, rowId: '5'})).status).toBe(200);
+        expect(app.fileCalls).toHaveLength(1);
+
+        await expectRefusal(await app.read(options, {login}, {purpose, rowId: '6'}), 404, NOT_FOUND);
+
+        expect(app.fileCalls).toHaveLength(1);
+        expect(mayRead.mock.calls.map(([{context, rowId}]) => [context.user?.login, rowId])).toEqual([
+            [login, '5'],
+            [login, '6'],
+        ]);
     });
 
     it.each([
@@ -409,21 +550,36 @@ describe('the list of columns', () => {
         expect(app.fileCalls).toHaveLength(0);
     });
 
-    it.each([
-        [
-            'throws',
-            () => {
-                throw new TypeError('row 5 of ada');
-            },
-        ],
-        ['rejects', () => Promise.reject(new TypeError('row 5 of ada'))],
-    ])('gives no file when mayRead %s', async (_label, mayRead) => {
-        const app = new App();
+    describe('when mayRead fails', () => {
+        const LINE = 'mayRead of the File column "photo" of "requests" failed: TypeError';
+        const problem = new TypeError('row 5 of ada');
 
-        await expectRefusal(await app.read(all({mayRead}), {login: 'ada'}), 502, FAILED);
+        it.each([
+            [
+                'throws',
+                () => {
+                    throw problem;
+                },
+            ],
+            ['rejects', () => Promise.reject(problem)],
+        ])('gives no file and shows the author the error when it %s', async (_label, mayRead) => {
+            const app = new App();
 
-        expect(app.fileCalls).toHaveLength(0);
-        expect(consoleError.mock.calls).toEqual([['mayRead of a File column failed: TypeError']]);
+            await expectRefusal(await app.read(all({mayRead}), {login: 'ada'}), 502, FAILED);
+
+            expect(app.fileCalls).toHaveLength(0);
+            expect(consoleError.mock.calls).toEqual([[LINE, problem]]);
+        });
+
+        it('keeps the error itself out of the log in production', async () => {
+            vi.stubEnv('NODE_ENV', 'production');
+
+            const options = all({mayRead: () => Promise.reject(problem)});
+
+            await expectRefusal(await new App().read(options, {login: 'ada'}), 502, FAILED);
+
+            expect(consoleError.mock.calls).toEqual([[LINE]]);
+        });
     });
 
     it('takes the largest id of a row', async () => {
@@ -466,7 +622,7 @@ describe('the list of columns', () => {
 
         await expectRefusal(await app.read(all({mayRead}), {login: 'ada'}), 502, FAILED);
 
-        expect(consoleError.mock.calls).toEqual([[`mayRead of a File column failed: ${code}`]]);
+        expect(consoleError.mock.calls).toEqual([[`mayRead of the File column "photo" of "requests" failed: ${code}`]]);
     });
 
     it('opens every row with everyRow', async () => {
@@ -583,6 +739,32 @@ describe('the origin', () => {
         expect(consoleError.mock.calls).toEqual([[ORIGIN_WARNING]]);
     });
 
+    it('says once in the log that appUrl is not the address people use', async () => {
+        const app = new App();
+        const options = {...own(), appUrl: 'https://old.example'};
+        const headers = uploadHeaders({origin: APP});
+
+        expect((await app.upload(options, {headers, login: 'ada'})).status).toBe(403);
+        expect((await app.upload(options, {headers, login: 'ada'})).status).toBe(403);
+        expect(consoleError.mock.calls).toEqual([
+            [
+                'A file request was refused because appUrl is not the address people use. Set appUrl in the options of the file handlers to the public URL of the app.',
+            ],
+        ]);
+    });
+
+    it.each([
+        ['another site', {origin: 'https://evil.example', 'sec-fetch-site': 'cross-site'}],
+        ['a script that names only an origin', {origin: 'https://evil.example'}],
+        ['the app without a readable origin', {origin: 'null', 'sec-fetch-site': 'same-origin'}],
+    ])('does not blame appUrl for a request of %s', async (_label, origin) => {
+        const headers = {...without(uploadHeaders(), 'sec-fetch-site'), ...origin};
+        const response = await new App().upload({...own(), appUrl: APP}, {headers, login: 'ada'});
+
+        expect(response.status).toBe(403);
+        expect(consoleError).not.toHaveBeenCalled();
+    });
+
     it('takes the origin of appUrl behind a proxy, and no other', async () => {
         const app = new App();
         const options = {...own(), appUrl: 'https://public.example'};
@@ -591,8 +773,8 @@ describe('the origin', () => {
             (await app.upload(options, {headers: uploadHeaders({origin: 'https://public.example'}), login: 'ada'}))
                 .status
         ).toBe(201);
-        expect((await app.upload(options, {headers: uploadHeaders({origin: APP}), login: 'ada'})).status).toBe(403);
         expect(consoleError).not.toHaveBeenCalled();
+        expect((await app.upload(options, {headers: uploadHeaders({origin: APP}), login: 'ada'})).status).toBe(403);
     });
 });
 
@@ -747,14 +929,16 @@ describe('uploadFileHandler', () => {
 
     it('gives up a body that stops for two minutes and gives its place back', async () => {
         const app = new App();
+        const onRead = vi.fn();
 
         vi.useFakeTimers({toFake: ['clearTimeout', 'setTimeout']});
 
-        const uploads = [1, 2].map(() => app.upload(own(), {body: openBody(), login: 'ada'}));
+        const uploads = [1, 2].map(() => app.upload(own(), {body: openBody(onRead), login: 'ada'}));
 
-        await vi.waitFor(async () => {
-            expect((await app.upload(own(), {body: untouchable(), login: 'ada'})).status).toBe(429);
-        });
+        await vi.waitFor(() => expect(onRead).toHaveBeenCalledTimes(2), WAIT);
+
+        expect((await app.upload(own(), {body: untouchable(), login: 'ada'})).status).toBe(429);
+
         await vi.advanceTimersByTimeAsync(120_000);
 
         for (const response of await Promise.all(uploads)) {
@@ -764,31 +948,83 @@ describe('uploadFileHandler', () => {
             });
         }
 
+        expect(consoleError).not.toHaveBeenCalled();
         expect((await app.upload(own(), {login: 'ada'})).status).toBe(201);
+    });
+
+    it('says that the host refuses a file above the limit of its server', async () => {
+        const app = new App();
+        const body = () => failingBody(Object.assign(new Error('too large'), {status: 413}));
+
+        await expectRefusal(await app.upload(own(), {body: body(), login: 'ada'}), 413, {
+            message: 'The host of this app does not accept a file of this size.',
+        });
+        await expectRefusal(await app.read(own(), {body: body(), login: 'ada'}), 413, {
+            code: 'REQUEST_TOO_LARGE',
+            message: 'The request is too large',
+        });
+
+        expect(app.fileCalls).toHaveLength(0);
+        expect(consoleError).not.toHaveBeenCalled();
+    });
+
+    it('names in the log what broke a body while the browser was still there', async () => {
+        const app = new App();
+        const body = () => failingBody(Object.assign(new Error('photo.png of ada'), {code: 'ERR_STREAM_DESTROYED'}));
+
+        await expectRefusal(await app.upload(own(), {body: body(), login: 'ada'}), 408, {
+            code: 'APP_FILE_NOT_RECEIVED',
+            message: 'The file was not received completely. Please try again.',
+        });
+        await expectRefusal(await app.read(own(), {body: body(), login: 'ada'}), 408, {
+            code: 'REQUEST_NOT_RECEIVED',
+            message: 'The request was not received completely',
+        });
+
+        expect(consoleError.mock.calls).toEqual([
+            ['The body of a file request for the File column "photo" of "requests" broke off: ERR_STREAM_DESTROYED'],
+            ['The body of a file request broke off: ERR_STREAM_DESTROYED'],
+        ]);
+    });
+
+    it('logs nothing when the body breaks off because the browser went away', async () => {
+        const controller = new AbortController();
+        const body = new ReadableStream<Uint8Array>({
+            pull() {
+                controller.abort();
+
+                throw Object.assign(new Error('aborted'), {code: 'ECONNRESET'});
+            },
+        });
+        const response = await new App().upload(own(), {body, login: 'ada', signal: controller.signal});
+
+        expect(response.status).toBe(408);
+        expect(consoleError).not.toHaveBeenCalled();
     });
 
     it('lets one person send two files and all people ten', async () => {
         const app = new App();
         const controller = new AbortController();
+        const onRead = vi.fn();
         const sendTwo = (login: string) =>
-            [1, 2].map(() => app.upload(own(), {body: openBody(), login, signal: controller.signal}));
+            [1, 2].map(() => app.upload(own(), {body: openBody(onRead), login, signal: controller.signal}));
         const running = sendTwo('ada');
 
-        await vi.waitFor(async () => {
-            const third = await app.upload(own(), {body: untouchable(), login: 'ada'});
+        await vi.waitFor(() => expect(onRead).toHaveBeenCalledTimes(2), WAIT);
 
-            expect(third.headers.get('retry-after')).toBe('2');
+        const third = await app.upload(own(), {body: untouchable(), login: 'ada'});
 
-            await expectRefusal(third, 429, BUSY);
-        });
+        expect(third.headers.get('retry-after')).toBe('2');
+
+        await expectRefusal(third, 429, BUSY);
 
         for (const login of ['bob', 'cleo', 'dora', 'eve']) {
             running.push(...sendTwo(login));
         }
 
-        await vi.waitFor(async () => {
-            await expectRefusal(await app.upload(own(), {body: untouchable(), login: 'fay'}), 429, BUSY);
-        });
+        await vi.waitFor(() => expect(onRead).toHaveBeenCalledTimes(10), WAIT);
+
+        await expectRefusal(await app.upload(own(), {body: untouchable(), login: 'fay'}), 429, BUSY);
 
         controller.abort();
 
@@ -821,7 +1057,7 @@ describe('uploadFileHandler', () => {
         const controller = new AbortController();
         const uploads = [1, 2].map(() => app.upload(own(), {login: 'ada', signal: controller.signal}));
 
-        await vi.waitFor(() => expect(signals).toHaveLength(2));
+        await vi.waitFor(() => expect(signals).toHaveLength(2), WAIT);
 
         controller.abort();
 
@@ -991,7 +1227,7 @@ describe('readFileHandler', () => {
         const controller = new AbortController();
         const read = app.read(own(), {login: 'ada', signal: controller.signal});
 
-        await vi.waitFor(() => expect(signals).toHaveLength(1));
+        await vi.waitFor(() => expect(signals).toHaveLength(1), WAIT);
 
         controller.abort();
 
@@ -1029,6 +1265,26 @@ describe('readFileHandler', () => {
         for (let index = 0; index < 4; index++) {
             expect((await app.read(own(), {login: 'ada'})).status).toBe(200);
         }
+    });
+
+    it('names the timeout in the log when ByteChef does not answer a read within two minutes', async () => {
+        const app = new App('OPTIONAL', (_url, init) => {
+            return new Promise((_resolve, reject) => {
+                init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason));
+            });
+        });
+
+        vi.useFakeTimers({toFake: ['clearTimeout', 'setTimeout']});
+
+        const read = app.read(own(), {login: 'ada'});
+
+        await vi.waitFor(() => expect(app.fileCalls).toHaveLength(1), WAIT);
+        await vi.advanceTimersByTimeAsync(120_000);
+        await expectRefusal(await read, 502, FAILED);
+
+        expect(consoleError.mock.calls).toEqual([
+            ['A file request for the File column "photo" of "requests" failed: TIMEOUT'],
+        ]);
     });
 });
 
@@ -1103,8 +1359,18 @@ describe('errors of ByteChef', () => {
         }
 
         expect(consoleError.mock.calls).toEqual([
-            [`A file request failed: ${code}`],
-            [`A file request failed: ${code}`],
+            [`A file request for the File column "photo" of "requests" failed: ${code}`],
+            [`A file request for the File column "photo" of "requests" failed: ${code}`],
         ]);
+    });
+
+    it('names no column when a request fails before its column is known', async () => {
+        const request = new Request(`${APP}/api/files/uploads`);
+        const bytechef = {context: {get: () => Promise.reject(new TypeError('ada'))}};
+        const context = {bytechef} as unknown as BytechefAuthContextI;
+
+        await expectRefusal(await handlers.fileLimitHandler(own())({context, request}), 502, FAILED);
+
+        expect(consoleError.mock.calls).toEqual([['A file request failed: TypeError']]);
     });
 });

@@ -28,10 +28,16 @@
         "!template/.env.*.local"
     ],
     "scripts": {
-        "test": "vitest run",
-        "test:watch": "vitest --watch"
+        "test": "npm run typecheck && vitest run",
+        "test:watch": "vitest --watch",
+        "typecheck": "tsc -p test/tsconfig.json"
     },
     "devDependencies": {
+        "@types/react": "19.3.0",
+        "@types/react-dom": "19.3.0",
+        "jsdom": "29.1.1",
+        "react": "19.3.0",
+        "react-dom": "19.3.0",
         "vitest": "4.1.7"
     },
     "repository": {

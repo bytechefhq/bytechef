@@ -59,10 +59,11 @@ describe('package.json', () => {
         expect(packageJson.peerDependenciesMeta['ai']?.optional).toBe(true);
     });
 
-    it('exports exactly the four entry points and package.json', () => {
+    it('exports exactly the five entry points and package.json', () => {
         expect(Object.keys(packageJson.exports).sort()).toEqual([
             '.',
             './ai-sdk',
+            './files',
             './package.json',
             './tanstack-start',
             './tanstack-start/server-fns',

@@ -1,3 +1,5 @@
+import {BytechefAppError} from '../core/errors';
+
 export const IDLE_READ_TIME_MS = 20_000;
 
 export const READ_TIME_MS = 120_000;
@@ -7,18 +9,15 @@ const PIECE_BYTES = 65_536;
 export interface FilePlaceLimitsI {
     all: number;
     person: number;
-    /** For all visitors together, who cannot be told apart. */
     visitors: number;
 }
 
 export interface FilePlacesI {
-    /** Takes a place and resolves with the function that gives it back, or with undefined when none is free. */
     take(personId: number | undefined): (() => void) | undefined;
 }
 
 export interface ReadPlaceI {
     release(): void;
-    /** Aborted when the browser goes away or the time for the read is over. */
     signal: AbortSignal;
 }
 
@@ -59,11 +58,13 @@ export function createFilePlaces({all, person, visitors}: FilePlaceLimitsI): Fil
     };
 }
 
-/** Keeps a place for a read for at most two minutes, and no longer than the browser waits. */
 export function holdReadPlace(free: () => void, requestSignal: AbortSignal): ReadPlaceI {
     const controller = new AbortController();
     const end = () => controller.abort();
-    const timeout = setTimeout(end, READ_TIME_MS);
+    const timeout = setTimeout(
+        () => controller.abort(new BytechefAppError('TIMEOUT', `The file was not read within ${READ_TIME_MS} ms`)),
+        READ_TIME_MS
+    );
 
     const release = () => {
         clearTimeout(timeout);
@@ -81,7 +82,6 @@ export function holdReadPlace(free: () => void, requestSignal: AbortSignal): Rea
     return {release, signal: controller.signal};
 }
 
-/** Hands the bytes out piece by piece, as fast as they are taken, and gives the place back at the end. */
 export function streamFile(bytes: Uint8Array, {release, signal}: ReadPlaceI): ReadableStream<Uint8Array> {
     let remaining = bytes;
     let idleTimeout: ReturnType<typeof setTimeout> | undefined;
