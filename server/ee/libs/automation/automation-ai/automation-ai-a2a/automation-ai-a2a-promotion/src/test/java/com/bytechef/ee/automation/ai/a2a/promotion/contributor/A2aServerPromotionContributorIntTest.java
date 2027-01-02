@@ -858,7 +858,7 @@ class A2aServerPromotionContributorIntTest {
             .getComponentConnections(any(Workflow.class));
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTrigger.class)))
             .thenReturn(List.of(new ComponentConnection("github", CONNECTION_VERSION, "github_1", "github", true)));
 
         EnvironmentPromotionPreview preview = a2aServerPromotionContributor.preview(

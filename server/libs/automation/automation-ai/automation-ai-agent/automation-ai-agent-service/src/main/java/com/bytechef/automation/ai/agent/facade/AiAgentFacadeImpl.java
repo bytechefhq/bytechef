@@ -99,6 +99,7 @@ import com.bytechef.platform.configuration.dto.McpClientToolDTO;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.configuration.workflow.WorkflowPreDeleteListener;
+import com.bytechef.platform.configuration.workflow.WorkflowPublishListener;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
@@ -224,6 +225,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private final TriggerDefinitionService triggerDefinitionService;
     private final TriggerScheduler triggerScheduler;
     private final List<WorkflowPreDeleteListener> workflowPreDeleteListeners;
+    private final List<WorkflowPublishListener> workflowPublishListeners;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
     private final WorkspaceConnectionService workspaceConnectionService;
@@ -254,7 +256,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         PrincipalJobService principalJobService,
         JobService jobService, UserService userService,
         @Value("${bytechef.webhook-url}") String webhookUrl,
-        List<WorkflowPreDeleteListener> workflowPreDeleteListeners) {
+        List<WorkflowPreDeleteListener> workflowPreDeleteListeners,
+        List<WorkflowPublishListener> workflowPublishListeners) {
 
         this.agentService = agentService;
         this.agentChannelResolver = agentChannelResolver;
@@ -276,6 +279,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         this.triggerScheduler = triggerScheduler;
         this.workflowService = workflowService;
         this.workflowPreDeleteListeners = workflowPreDeleteListeners;
+        this.workflowPublishListeners = workflowPublishListeners;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
         this.workspaceConnectionService = workspaceConnectionService;
         this.workspaceKnowledgeBaseServiceProvider = workspaceKnowledgeBaseServiceProvider;
@@ -421,7 +425,13 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
         agentService.delete(id);
 
-        List<String> deletedWorkflowIds = new ArrayList<>();
+        List<String> workflowIds = agentProjectWorkflows.stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+
+        for (WorkflowPublishListener workflowPublishListener : workflowPublishListeners) {
+            workflowPublishListener.onPublishedWorkflowsDelete(workflowIds);
+        }
 
         for (ProjectWorkflow agentProjectWorkflow : agentProjectWorkflows) {
             String workflowId = agentProjectWorkflow.getWorkflowId();
@@ -440,11 +450,9 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             }
 
             workflowService.delete(workflowId);
-
-            deletedWorkflowIds.add(workflowId);
         }
 
-        workflowTestConfigurationService.delete(deletedWorkflowIds);
+        workflowTestConfigurationService.delete(workflowIds);
     }
 
     @Override

@@ -44,7 +44,7 @@ A project is to its workflows what a file-system directory is to its files:
 | PV-5 | Duplicate workflow | Creates a copy in the source workflow's project, labelled before its first save, so copy `createdDate == lastModifiedDate == now`. The copy is an added workflow, so PV-2 applies to the project. |
 | PV-6 | Delete workflow | Project `lastModifiedDate = now`. |
 | PV-7 | Edit project attributes | Project `lastModifiedDate = now`. |
-| PV-8 | Publish project | The DRAFT version N becomes PUBLISHED with `publishedDate`; a new DRAFT version N+1 is added. Project `createdDate == lastModifiedDate ==` version N's `publishedDate` (the new draft is born at that instant). Every workflow of version N is duplicated into N+1, then the copy's `createdDate`, `createdBy`, `lastModifiedDate` and `lastModifiedBy` are set to the source workflow's, so the draft keeps the workflows' history. |
+| PV-8 | Publish project | The DRAFT version N becomes PUBLISHED with `publishedDate`; a new DRAFT version N+1 is added. Project `createdDate == lastModifiedDate ==` version N's `publishedDate` (the new draft is born at that instant). Every workflow of version N is duplicated into N+1, then the copy's `createdDate`, `createdBy`, `lastModifiedDate` and `lastModifiedBy` are set to the source workflow's, so the draft keeps the workflows' history. Version N keeps the original workflow ids; the copies in N+1 get new ones. The steps run in a fixed order, see the publish order under Notes. |
 | PV-9 | Restore version N into the draft | The draft's workflows are replaced by fresh copies of version N's workflows (fresh dates). Project dates are set to the ones the draft had when version N was the draft, derived from publish dates: `createdDate` = version N-1's `publishedDate` (version N's own for N = 1), `lastModifiedDate` = version N's `publishedDate`. |
 
 ## Status and enforcement
@@ -62,7 +62,7 @@ covered yet.
 | PV-5 | `ProjectWorkflowFacadeIntTest.testDuplicateWorkflowLabelsTheCopyBeforeItsFirstSave`, `ProjectFacadeIntTest.testDuplicateWorkflowSetsProjectLastModifiedDateToTheCopyCreatedDate` |
 | PV-6 | `ProjectFacadeIntTest.testDeleteWorkflowMovesProjectLastModifiedDate` |
 | PV-7 | `ProjectFacadeIntTest.testUpdateProjectMovesProjectLastModifiedDate` |
-| PV-8 | `ProjectFacadeIntTest.testPublishProjectSetsProjectDatesToThePublishedDate`, `ProjectFacadeIntTest.testPublishProjectKeepsWorkflowAuditFieldsInNextDraft`, `WorkflowServiceIntTest.testDuplicateWorkflowPreservingAuditKeepsSourceAuditFields` |
+| PV-8 | `ProjectFacadeIntTest.testPublishProjectSetsProjectDatesToThePublishedDate`, `ProjectFacadeIntTest.testPublishProjectKeepsWorkflowAuditFieldsInNextDraft`, `WorkflowServiceIntTest.testDuplicateWorkflowPreservingAuditKeepsSourceAuditFields`; the publish order and the workflow ids: see Notes |
 | PV-9 | `ProjectFacadeIntTest.testRestoreProjectVersionSetsProjectDatesFromThePublishDates`, `AutomationProjectFacadeIntTest.testRestoreProjectVersionSetsProjectDatesFromThePublishDates` |
 
 ## Decisions
@@ -78,6 +78,25 @@ covered yet.
 
 - PV-8 keeps the published version pointing at the original workflow rows; `ProjectWorkflowServiceImpl.publishWorkflow`
   moves the existing project workflow row to N+1 with the copy and inserts a new row for N with the original.
+- PV-8 publish order, all in one transaction:
+  1. `ProjectPublishPreListener`s run. They may write workflow definitions.
+  2. `WorkflowPublishListener.onBeforeWorkflowsPublish` checks the draft's workflows and may stop the publish, for
+     example when a skill no longer exists. It reads the definitions that step 1 wrote.
+  3. The project version changes, and Git sync runs if it was asked for.
+  4. Every workflow is copied: version N keeps the old workflow id and the draft N+1 gets the new one. Test
+     configurations and test outputs move to the new id.
+  5. `WorkflowPublishListener.onWorkflowsPublish` receives the old workflow ids, which now belong to the published
+     version. Anything recorded for a published version, such as its skill versions, is stored under these ids.
+
+  Publishing an embedded integration follows steps 2 to 5 without Git sync. Enforced by
+  `testPublishProjectChecksBeforeTheVersionChangesAndRecordsAfterTheDraftCopiesExist` in `ProjectFacadeIntTest` and
+  `AutomationProjectFacadeIntTest`,
+  `IntegrationFacadeIntTest.testPublishIntegrationChecksBeforeTheVersionChangesAndRecordsAfterTheDraftCopiesExist`,
+  `ProjectFacadeIntTest.testPublishProjectChecksTheDefinitionThatThePublishPreListenersWrote` (step 1 before step 2),
+  and for a stopped publish `ProjectFacadeIntTest.testStoppedPublishDoesNotSyncWithGit`,
+  `ProjectFacadeIntTest.testRegeneratedWorkflowIsSavedAfterAStoppedPublish`,
+  `AutomationProjectFacadeIntTest.testStoppedPublishLeavesTheProjectUnchanged` and
+  `IntegrationFacadeIntTest.testStoppedPublishLeavesTheIntegrationUnchanged`.
 - PV-8 preserves audit fields through `WorkflowService.duplicateWorkflowPreservingAudit`, which overwrites them with
   `WorkflowCrudRepository.updateAuditFields` after the insert and refreshes the workflow cache. Auditing cannot be
   bypassed on a normal save: `modifyOnCreation` stamps all four fields on insert.

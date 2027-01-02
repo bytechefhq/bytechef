@@ -89,7 +89,7 @@ class ConnectedUserProjectFacadeTest {
             connectedUserProjectWorkflowService, null, null, connectedUserService, connectedUserWorkflowValidator,
             null, null, environmentService, integrationInstanceConfigurationService, integrationService, null, null,
             null, projectDeploymentFacade, projectDeploymentService, null, null, null, null, projectWorkflowService,
-            null, null, workflowService, null, null);
+            null, null, List.of(), workflowService, null, null);
     }
 
     @Test

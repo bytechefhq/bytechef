@@ -81,6 +81,7 @@ import com.bytechef.platform.configuration.domain.WorkflowTestConfiguration;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
 import com.bytechef.platform.configuration.dto.McpClientToolDTO;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
+import com.bytechef.platform.configuration.workflow.WorkflowPublishListener;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
@@ -111,6 +112,7 @@ import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -157,6 +159,9 @@ class AiAgentFacadeIntTest {
 
     @MockitoSpyBean
     private ProjectWorkflowService projectWorkflowService;
+
+    @MockitoBean
+    private WorkflowPublishListener workflowPublishListener;
 
     @Autowired
     private WorkflowService workflowService;
@@ -1656,6 +1661,25 @@ class AiAgentFacadeIntTest {
     }
 
     @Test
+    void testDeleteAgentReleasesAllVersionsOfItsWorkflowAtOnce() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Doomed", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
+
+        publishProject(agent, "v1");
+
+        List<String> workflowIds = projectWorkflowService.getProjectWorkflowIds(agentDTO.projectId());
+
+        assertThat(workflowIds).hasSize(2);
+
+        agentFacade.deleteAgent(agent.getId());
+
+        verify(workflowPublishListener).onPublishedWorkflowsDelete(workflowIds);
+    }
+
+    @Test
     void testDeleteAgentKeepsSiblingAgent() {
         AiAgentDTO doomedAgentDTO = agentFacade.createAgent("Doomed", null, workspaceId, null);
 
@@ -1739,7 +1763,7 @@ class AiAgentFacadeIntTest {
 
         assertThat(draftDefinition(agent)).doesNotContain("fresh instructions");
 
-        projectService.publishProject(projectId, "v1", false);
+        projectService.publishProject(projectId, "v1", false, true);
 
         Workflow publishedWorkflow = workflowService.getWorkflow(workflowId);
 
@@ -1752,7 +1776,7 @@ class AiAgentFacadeIntTest {
 
         long projectId = agentDTO.projectId();
 
-        assertThatThrownBy(() -> projectService.publishProject(projectId, "v1", false))
+        assertThatThrownBy(() -> projectService.publishProject(projectId, "v1", false, true))
             .isInstanceOf(ConfigurationException.class)
             .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
                 .isEqualTo(AiAgentErrorType.MODEL_MISSING.getErrorKey()));
@@ -4456,7 +4480,7 @@ class AiAgentFacadeIntTest {
         List<ProjectWorkflow> oldProjectWorkflows = projectWorkflowService.getProjectWorkflows(
             projectId, oldProjectVersion);
 
-        int newProjectVersion = projectService.publishProject(projectId, description, false);
+        int newProjectVersion = projectService.publishProject(projectId, description, false, true);
 
         for (ProjectWorkflow oldProjectWorkflow : oldProjectWorkflows) {
             String oldWorkflowId = oldProjectWorkflow.getWorkflowId();

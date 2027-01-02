@@ -30,6 +30,7 @@ import com.bytechef.platform.ai.tool.facade.AbstractToolFacade;
 import com.bytechef.platform.ai.tool.util.FromAiInputSchemaUtils;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.definition.Respondents;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -52,6 +53,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class AiAgentToolFacade extends AbstractToolFacade {
 
+    private static final String AI_AGENT = "aiAgent";
     private static final String APPROVAL = "approval";
     private static final String FIXED_INPUTS_NOTE = "\n\nThese inputs are already set and cannot be changed: ";
     private static final String INPUT = "input";
@@ -228,7 +230,10 @@ public class AiAgentToolFacade extends AbstractToolFacade {
                 toolParameters.put(SUBAGENT_CONVERSATION_ID, subagentConversationId);
             }
 
-            if (context instanceof ActionContextAware actionContextAware) {
+            ActionContextAware actionContextAware = toActionContextAware(
+                componentName, componentVersion, clusterElementName, context);
+
+            if (actionContextAware != null) {
                 return clusterElementDefinitionService.executeTool(
                     componentName, componentVersion, clusterElementName, toolParameters, extensions,
                     componentConnections, actionContextAware);
@@ -288,5 +293,23 @@ public class AiAgentToolFacade extends AbstractToolFacade {
         } else {
             toolParameters.remove(Respondents.RESPONDENTS);
         }
+    }
+
+    private static @Nullable ActionContextAware toActionContextAware(
+        String componentName, int componentVersion, String clusterElementName, ActionContext context) {
+
+        if (context instanceof ActionContextAware actionContextAware) {
+            return actionContextAware;
+        }
+
+        if (AI_AGENT.equals(componentName) && AI_AGENT.equals(clusterElementName) &&
+            context instanceof JobContextAware jobContextAware && jobContextAware.toActionContext(
+                componentName, componentVersion, clusterElementName,
+                null) instanceof ActionContextAware actionContextAware) {
+
+            return actionContextAware;
+        }
+
+        return null;
     }
 }

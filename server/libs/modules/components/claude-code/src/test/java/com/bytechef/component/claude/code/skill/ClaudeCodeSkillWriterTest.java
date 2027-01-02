@@ -26,7 +26,8 @@ import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Option;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
-import com.bytechef.platform.ai.skill.facade.AiSkillFacade.AiSkillDownload;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionDownload;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionSelector;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -54,6 +55,8 @@ class ClaudeCodeSkillWriterTest {
         Group the changes by type.
         """;
 
+    private static final AiSkillVersionSelector SELECTOR = new AiSkillVersionSelector("workflow", 5L, null);
+
     private final AiSkillFacade aiSkillFacade = mock(AiSkillFacade.class);
 
     @TempDir
@@ -73,6 +76,23 @@ class ClaudeCodeSkillWriterTest {
         assertThat(skillsDirectory.resolve("code-review/SKILL.md")).hasContent(SKILL_MD);
         assertThat(skillsDirectory.resolve("code-review/rules.md")).hasContent("rules");
         assertThat(skillsDirectory.resolve("code-review/code-review")).doesNotExist();
+    }
+
+    @Test
+    void testWriteNamesTheDirectoryAfterTheVersion() throws Exception {
+        AiSkill renamedAiSkill = new AiSkill();
+
+        renamedAiSkill.setId(1L);
+        renamedAiSkill.setName("New Name");
+
+        when(aiSkillFacade.getAiSkill(1L)).thenReturn(renamedAiSkill);
+
+        mockSkill(1L, "Old Name", zip(Map.of("SKILL.md", SKILL_MD)));
+
+        apply(List.of(1L));
+
+        assertThat(skillsDirectory.resolve("old-name/SKILL.md")).hasContent(SKILL_MD);
+        assertThat(skillsDirectory.resolve("new-name")).doesNotExist();
     }
 
     @Test
@@ -141,16 +161,12 @@ class ClaudeCodeSkillWriterTest {
     private void apply(List<Long> skillIds) throws Exception {
         ClaudeCodeSkillWriter claudeCodeSkillWriter = new ClaudeCodeSkillWriter(aiSkillFacade);
 
-        claudeCodeSkillWriter.write(skillIds, skillsDirectory);
+        claudeCodeSkillWriter.write(skillIds, SELECTOR, skillsDirectory);
     }
 
     private void mockSkill(long id, String name, byte[] bytes) {
-        AiSkill aiSkill = new AiSkill();
-
-        aiSkill.setId(id);
-        aiSkill.setName(name);
-
-        when(aiSkillFacade.getAiSkillWithDownload(id)).thenReturn(new AiSkillDownload(aiSkill, bytes));
+        when(aiSkillFacade.getAiSkillVersionDownload(id, SELECTOR))
+            .thenReturn(new AiSkillVersionDownload(name, null, 1, bytes));
     }
 
     private static byte[] zip(Map<String, String> entries) throws IOException {

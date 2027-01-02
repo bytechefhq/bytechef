@@ -69,13 +69,13 @@ public class WorkflowConnectionSlot {
             WorkflowTrigger.of(workflow)
                 .stream()
                 .flatMap(workflowTrigger -> CollectionUtils.stream(
-                    componentConnectionFacade.getComponentConnections(workflowTrigger)))
+                    componentConnectionFacade.getComponentConnections(workflow.getId(), workflowTrigger)))
                 .toList(),
             workflow.getTasks(true)
                 .stream()
                 .filter(workflowTask -> !disabledTaskNames.contains(workflowTask.getName()))
                 .flatMap(workflowTask -> CollectionUtils.stream(
-                    componentConnectionFacade.getComponentConnections(workflowTask)))
+                    componentConnectionFacade.getComponentConnections(workflow.getId(), workflowTask)))
                 .toList());
     }
 }

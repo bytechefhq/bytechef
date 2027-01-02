@@ -68,6 +68,8 @@ public final class AiSkill {
     @Version
     private int version;
 
+    private boolean deleted;
+
     public AiSkill() {
     }
 
@@ -161,6 +163,14 @@ public final class AiSkill {
         this.version = version;
     }
 
+    public boolean isDeleted() {
+        return deleted;
+    }
+
+    public void setDeleted(boolean deleted) {
+        this.deleted = deleted;
+    }
+
     @Override
     public boolean equals(Object object) {
         if (this == object) {
@@ -191,6 +201,7 @@ public final class AiSkill {
             ", lastModifiedDate=" + lastModifiedDate +
             ", lastModifiedBy='" + lastModifiedBy + '\'' +
             ", version=" + version +
+            ", deleted=" + deleted +
             '}';
     }
 }

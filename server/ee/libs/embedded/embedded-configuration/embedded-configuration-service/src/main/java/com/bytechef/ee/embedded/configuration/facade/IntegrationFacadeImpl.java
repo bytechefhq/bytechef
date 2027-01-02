@@ -35,6 +35,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.configuration.workflow.WorkflowPreDeleteListener;
+import com.bytechef.platform.configuration.workflow.WorkflowPublishListener;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -73,6 +74,7 @@ public class IntegrationFacadeImpl implements IntegrationFacade {
     private final IntegrationInstanceConfigurationService integrationInstanceConfigurationService;
     private final TagService tagService;
     private final List<WorkflowPreDeleteListener> workflowPreDeleteListeners;
+    private final List<WorkflowPublishListener> workflowPublishListeners;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
     private final WorkflowNodeTestOutputService workflowNodeTestOutputService;
@@ -90,7 +92,8 @@ public class IntegrationFacadeImpl implements IntegrationFacade {
         TagService tagService, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService,
         WorkflowNodeTestOutputService workflowNodeTestOutputService,
-        List<WorkflowPreDeleteListener> workflowPreDeleteListeners) {
+        List<WorkflowPreDeleteListener> workflowPreDeleteListeners,
+        List<WorkflowPublishListener> workflowPublishListeners) {
 
         this.categoryService = categoryService;
         this.codeWorkflowContainerService = codeWorkflowContainerService;
@@ -105,6 +108,7 @@ public class IntegrationFacadeImpl implements IntegrationFacade {
         this.tagService = tagService;
         this.workflowService = workflowService;
         this.workflowPreDeleteListeners = workflowPreDeleteListeners;
+        this.workflowPublishListeners = workflowPublishListeners;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
         this.workflowNodeTestOutputService = workflowNodeTestOutputService;
     }
@@ -155,21 +159,23 @@ public class IntegrationFacadeImpl implements IntegrationFacade {
 
         List<IntegrationWorkflow> integrationWorkflows = integrationWorkflowService.getIntegrationWorkflows(id);
 
-        for (IntegrationWorkflow integrationWorkflow : integrationWorkflows) {
+        List<String> workflowIds = integrationWorkflows.stream()
+            .map(IntegrationWorkflow::getWorkflowId)
+            .toList();
+
+        for (WorkflowPublishListener workflowPublishListener : workflowPublishListeners) {
+            workflowPublishListener.onPublishedWorkflowsDelete(workflowIds);
+        }
+
+        for (String workflowId : workflowIds) {
             for (WorkflowPreDeleteListener workflowPreDeleteListener : workflowPreDeleteListeners) {
-                workflowPreDeleteListener.onWorkflowPreDelete(integrationWorkflow.getWorkflowId());
+                workflowPreDeleteListener.onWorkflowPreDelete(workflowId);
             }
         }
 
-        workflowService.delete(
-            integrationWorkflows.stream()
-                .map(IntegrationWorkflow::getWorkflowId)
-                .toList());
+        workflowService.delete(workflowIds);
 
-        workflowTestConfigurationService.delete(
-            integrationWorkflows.stream()
-                .map(IntegrationWorkflow::getWorkflowId)
-                .toList());
+        workflowTestConfigurationService.delete(workflowIds);
 
         integrationWorkflowService.delete(
             integrationWorkflows.stream()
@@ -305,6 +311,14 @@ public class IntegrationFacadeImpl implements IntegrationFacade {
         List<IntegrationWorkflow> oldIntegrationWorkflows = integrationWorkflowService
             .getIntegrationWorkflows(integration.getId(), oldIntegrationVersion);
 
+        List<String> oldWorkflowIds = oldIntegrationWorkflows.stream()
+            .map(IntegrationWorkflow::getWorkflowId)
+            .toList();
+
+        for (WorkflowPublishListener workflowPublishListener : workflowPublishListeners) {
+            workflowPublishListener.onBeforeWorkflowsPublish(oldWorkflowIds, true);
+        }
+
         int newIntegrationVersion = integrationService.publishIntegration(id, description);
 
         for (IntegrationWorkflow oldIntegrationWorkflow : oldIntegrationWorkflows) {
@@ -320,6 +334,10 @@ public class IntegrationFacadeImpl implements IntegrationFacade {
 
             workflowTestConfigurationService.updateWorkflowId(oldWorkflowId, duplicatedWorkflow.getId());
             workflowNodeTestOutputService.updateWorkflowId(oldWorkflowId, duplicatedWorkflow.getId());
+        }
+
+        for (WorkflowPublishListener workflowPublishListener : workflowPublishListeners) {
+            workflowPublishListener.onWorkflowsPublish(oldWorkflowIds);
         }
 
         return newIntegrationVersion;

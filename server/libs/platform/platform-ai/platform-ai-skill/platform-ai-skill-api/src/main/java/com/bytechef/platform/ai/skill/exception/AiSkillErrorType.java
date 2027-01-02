@@ -32,6 +32,9 @@ public class AiSkillErrorType extends AbstractErrorType {
     public static final AiSkillErrorType UPDATE_SKILL = new AiSkillErrorType(106);
     public static final AiSkillErrorType UPDATE_SKILL_CONTENT = new AiSkillErrorType(107);
     public static final AiSkillErrorType REMOVE_SKILL_FILE = new AiSkillErrorType(108);
+    public static final AiSkillErrorType SKILL_NOT_FOUND = new AiSkillErrorType(109);
+    public static final AiSkillErrorType SKILL_VERSION_NOT_FOUND = new AiSkillErrorType(110);
+    public static final AiSkillErrorType LATEST_VERSION_DELETE = new AiSkillErrorType(111);
 
     private AiSkillErrorType(int errorKey) {
         super(AiSkill.class, errorKey);

@@ -20,16 +20,76 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.component.ai.agent.utils.test.util.AiAgentUtilsTestUtils;
+import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionDownload;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionSelector;
+import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.component.domain.ConnectionDefinition;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.configuration.domain.ComponentConnection;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * @author Marko Kriskovic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 public class SkillComponentConnectionFactoryTest {
+
+    private static final String DRAFT_WORKFLOW_ID = "draft-workflow";
+    private static final String PUBLISHED_WORKFLOW_ID = "published-workflow";
+    private static final long SKILL_ID = 1L;
+
+    private final AiSkillFacade aiSkillFacade = mock(AiSkillFacade.class);
+    private final ComponentDefinitionService componentDefinitionService = mock(ComponentDefinitionService.class);
+    private final SkillComponentConnectionFactory skillComponentConnectionFactory =
+        new SkillComponentConnectionFactory(aiSkillFacade, componentDefinitionService);
+
+    @BeforeEach
+    void beforeEach() {
+        byte[] firstVersionBytes = createSkillArchive("context.component.slack.sendMessage({'text': 'hi'})");
+        byte[] secondVersionBytes = createSkillArchive(
+            "context.component.slack.sendMessage({'text': 'hi'})\n" +
+                "context.component.gmail.sendEmail({'to': 'a@b.com'})");
+
+        when(aiSkillFacade.getAiSkillDownload(SKILL_ID)).thenReturn(secondVersionBytes);
+        when(aiSkillFacade.getAiSkillVersionDownload(anyLong(), any()))
+            .thenThrow(new IllegalArgumentException("Skill not found"));
+        stubSkillVersion(PUBLISHED_WORKFLOW_ID, 1, firstVersionBytes);
+        stubSkillVersion(DRAFT_WORKFLOW_ID, 2, secondVersionBytes);
+        stubSkillVersion(null, 2, secondVersionBytes);
+        stubComponentDefinition("gmail");
+        stubComponentDefinition("slack");
+    }
+
+    @Test
+    void testUsesTheVersionOfTheWorkflow() {
+        assertEquals(List.of("slack"), getComponentNames(PUBLISHED_WORKFLOW_ID, SKILL_ID));
+        assertEquals(List.of("slack", "gmail"), getComponentNames(DRAFT_WORKFLOW_ID, SKILL_ID));
+    }
+
+    @Test
+    void testUsesTheLatestVersionWithoutAWorkflow() {
+        assertEquals(List.of("slack", "gmail"), getComponentNames(null, SKILL_ID));
+    }
+
+    @Test
+    void testSkipsASkillThatCannotBeRead() {
+        assertEquals(List.of(), getComponentNames(PUBLISHED_WORKFLOW_ID, 2L));
+        assertEquals(List.of("slack"), getComponentNames(PUBLISHED_WORKFLOW_ID, 2L, SKILL_ID));
+    }
 
     @Test
     void testExtractComponentCallsParsesMultipleCalls() {
@@ -166,5 +226,34 @@ public class SkillComponentConnectionFactoryTest {
         SkillComponentConnectionFactory.ComponentCall componentCall = calls.getFirst();
 
         assertEquals("", componentCall.rawParameters());
+    }
+
+    private static byte[] createSkillArchive(String componentCalls) {
+        String script = "function perform(input, context) {\n" + componentCalls + "\nreturn null;\n}";
+
+        return AiAgentUtilsTestUtils.createZipWithEntries(Map.of("my-skill/scripts/main.js", script));
+    }
+
+    private List<String> getComponentNames(@Nullable String workflowId, Long... skillIds) {
+        List<ComponentConnection> componentConnections = skillComponentConnectionFactory.create(
+            workflowId, "aiAgent_1", Map.of("skills", List.of(skillIds)));
+
+        return componentConnections.stream()
+            .map(ComponentConnection::componentName)
+            .toList();
+    }
+
+    private void stubComponentDefinition(String componentName) {
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+        when(componentDefinition.getConnection()).thenReturn(mock(ConnectionDefinition.class));
+        when(componentDefinition.getVersion()).thenReturn(1);
+        when(componentDefinitionService.getComponentDefinition(componentName, null)).thenReturn(componentDefinition);
+    }
+
+    private void stubSkillVersion(@Nullable String workflowId, int version, byte[] bytes) {
+        doReturn(new AiSkillVersionDownload("my-skill", "desc", version, bytes))
+            .when(aiSkillFacade)
+            .getAiSkillVersionDownload(SKILL_ID, new AiSkillVersionSelector(workflowId, null, null));
     }
 }

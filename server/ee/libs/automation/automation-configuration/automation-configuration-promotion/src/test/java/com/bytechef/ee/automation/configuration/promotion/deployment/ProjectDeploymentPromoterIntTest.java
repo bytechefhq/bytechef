@@ -919,7 +919,7 @@ class ProjectDeploymentPromoterIntTest {
             .getComponentConnections(any(Workflow.class));
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(List.of(componentConnections));
     }
 

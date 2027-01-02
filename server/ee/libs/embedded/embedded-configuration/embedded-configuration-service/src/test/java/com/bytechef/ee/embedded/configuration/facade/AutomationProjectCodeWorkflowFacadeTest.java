@@ -127,7 +127,7 @@ class AutomationProjectCodeWorkflowFacadeTest {
         verify(projectCodeWorkflowDraftFacade)
             .saveDraft(eq(project), any(ProjectDefinition.class), any(), eq(Language.JAVASCRIPT));
         verify(automationProjectFacade).publishProject(100L);
-        verify(projectService, never()).publishProject(anyLong(), any(), anyBoolean());
+        verify(projectService, never()).publishProject(anyLong(), any(), anyBoolean(), anyBoolean());
     }
 
     @Test

@@ -11,9 +11,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -105,6 +110,7 @@ import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.configuration.workflow.WorkflowPreDeleteListener;
+import com.bytechef.platform.configuration.workflow.WorkflowPublishListener;
 import com.bytechef.platform.connection.facade.ConnectionFacade;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.githubproxy.client.GitHubProxyClient;
@@ -197,7 +203,7 @@ import tools.jackson.databind.ObjectMapper;
     TriggerLifecycleFacade.class, UserService.class, WorkflowCacheManager.class,
     WorkflowNodeParameterFacade.class, WorkflowNodeTestOutputService.class,
     WorkflowTestConfigurationFacade.class, WorkflowTestConfigurationService.class,
-    WorkspaceConnectionFacade.class, WorkspaceFacade.class
+    WorkflowPublishListener.class, WorkspaceConnectionFacade.class, WorkspaceFacade.class
 })
 class AutomationProjectFacadeIntTest {
 
@@ -266,6 +272,9 @@ class AutomationProjectFacadeIntTest {
 
     @Autowired
     private WorkflowService workflowService;
+
+    @Autowired
+    private WorkflowPublishListener workflowPublishListener;
 
     @Autowired
     private WorkflowTestConfigurationService workflowTestConfigurationService;
@@ -1047,7 +1056,21 @@ class AutomationProjectFacadeIntTest {
     void testDeleteProject() {
         long projectId = automationProjectFacade.createProject("Temp", "", null, List.of(), null);
 
+        automationProjectFacade.createProjectWorkflow(projectId, null, null);
+        automationProjectFacade.createProjectWorkflow(projectId, null, null);
+        automationProjectFacade.publishProject(projectId);
+
+        List<String> workflowIds = new ArrayList<>(getProjectVersionWorkflowIds(projectId, 1));
+
+        workflowIds.addAll(getProjectVersionWorkflowIds(projectId, 2));
+
+        assertThat(workflowIds).hasSize(4);
+
         automationProjectFacade.deleteProject(projectId);
+
+        verify(workflowPublishListener).onPublishedWorkflowsDelete(
+            argThat(releasedWorkflowIds -> releasedWorkflowIds.size() == workflowIds.size() &&
+                releasedWorkflowIds.containsAll(workflowIds)));
 
         assertThat(automationProjectFacade.getProjects()).extracting(AutomationProjectDTO::id)
             .doesNotContain(projectId);
@@ -1081,6 +1104,66 @@ class AutomationProjectFacadeIntTest {
             .orElseThrow();
 
         assertThat(unpublishedProject.workflowTemplates()).isEmpty();
+    }
+
+    @Test
+    void testPublishProjectChecksBeforeTheVersionChangesAndRecordsAfterTheDraftCopiesExist() {
+        long projectId = automationProjectFacade.createProject("Recorded", "", null, List.of(), null);
+
+        automationProjectFacade.createProjectWorkflow(projectId, null, null);
+        automationProjectFacade.createProjectWorkflow(projectId, null, null);
+
+        List<String> workflowIds = getProjectVersionWorkflowIds(projectId, 1);
+        List<Integer> checkedProjectVersions = new ArrayList<>();
+        List<String> draftWorkflowIds = new ArrayList<>();
+
+        doAnswer(invocation -> {
+            Project project = projectService.getProject(projectId);
+
+            checkedProjectVersions.add(project.getLastProjectVersion());
+
+            return null;
+        }).when(workflowPublishListener)
+            .onBeforeWorkflowsPublish(anyList(), anyBoolean());
+        doAnswer(invocation -> {
+            draftWorkflowIds.addAll(getProjectVersionWorkflowIds(projectId, 2));
+
+            return null;
+        }).when(workflowPublishListener)
+            .onWorkflowsPublish(anyList());
+
+        automationProjectFacade.publishProject(projectId);
+
+        verify(workflowPublishListener).onBeforeWorkflowsPublish(workflowIds, true);
+        verify(workflowPublishListener).onWorkflowsPublish(workflowIds);
+
+        assertThat(checkedProjectVersions).containsExactly(1);
+        assertThat(draftWorkflowIds)
+            .hasSize(2)
+            .doesNotContainAnyElementsOf(workflowIds);
+    }
+
+    @Test
+    void testStoppedPublishLeavesTheProjectUnchanged() {
+        long projectId = automationProjectFacade.createProject("Stopped", "", null, List.of(), null);
+
+        automationProjectFacade.createProjectWorkflow(projectId, null, null);
+
+        List<String> workflowIds = getProjectVersionWorkflowIds(projectId, 1);
+
+        doThrow(new IllegalStateException("stopped")).when(workflowPublishListener)
+            .onBeforeWorkflowsPublish(anyList(), eq(true));
+
+        assertThatThrownBy(() -> automationProjectFacade.publishProject(projectId))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("stopped");
+
+        verify(workflowPublishListener, never()).onWorkflowsPublish(anyList());
+
+        Project project = projectService.getProject(projectId);
+
+        assertThat(project.getLastProjectVersion()).isEqualTo(1);
+        assertThat(getProjectVersionWorkflowIds(projectId, 1)).isEqualTo(workflowIds);
     }
 
     @Test
@@ -1824,6 +1907,13 @@ class AutomationProjectFacadeIntTest {
             .toList();
     }
 
+    private List<String> getProjectVersionWorkflowIds(long projectId, int projectVersion) {
+        return projectWorkflowService.getProjectWorkflows(projectId, projectVersion)
+            .stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+    }
+
     private ConnectedUserWorkflowTemplateDTO getPublishedTemplate(long projectId, String workflowUuid) {
         return automationProjectFacade.getPublishedProjects()
             .stream()
@@ -2108,7 +2198,7 @@ class AutomationProjectFacadeIntTest {
         WorkflowTestConfigurationFacade.class, WorkflowTestConfigurationService.class,
         WorkspaceConnectionFacade.class, WorkspaceFacade.class, McpAutomationRowFacade.class,
         McpIntegrationInstanceRowFacade.class,
-        McpIntegrationInstanceWorkflowService.class
+        McpIntegrationInstanceWorkflowService.class, WorkflowPublishListener.class
     })
     class CodeProjectLifecycle {
 

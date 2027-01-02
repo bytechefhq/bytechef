@@ -244,6 +244,6 @@ public class AutomationConfigurationIntTestData {
     }
 
     public int publishProject(long projectId) {
-        return projectService.publishProject(projectId, "published", false);
+        return projectService.publishProject(projectId, "published", false, true);
     }
 }

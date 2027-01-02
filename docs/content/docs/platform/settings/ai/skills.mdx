@@ -94,6 +94,17 @@ The **Save** button in the header enables as soon as the editor content differs 
 
 When you save a `SKILL.md` file, ByteChef parses the YAML frontmatter and saves the `name` and `description` to the skill's metadata **before** it writes the file body. A validation error (an invalid name, or a description over 1024 characters) is reported before the file changes. The page header and skill list read the saved metadata, so a frontmatter rename appears everywhere immediately.
 
+### Published Workflows and Skill Versions
+
+Publishing a project, or an Embedded integration, records which version of each skill its workflows use.
+
+- **Drafts** always use the latest text of a skill, so you see your changes as soon as you test the workflow.
+- **Published workflows** keep the text the skill had when you published the project. Editing the skill does not change them.
+
+To move a published workflow to the new text, publish the project again and change its deployment to the new version. If only the skill changed, **Publish** in the editor header is disabled because the project itself has no changes. Use **Publish** in the project's **⋮** menu on the **Projects** page instead.
+
+Code workflows have one exception. A skill that is named inside the code of a code workflow always follows its latest version, also after you publish.
+
 ### Skill Actions
 
 Each skill in the list has a **⋮ menu** with the following actions:
@@ -102,9 +113,16 @@ Each skill in the list has a **⋮ menu** with the following actions:
 |---|---|
 | **Download** | Download the skill as a `.skill` file (ZIP archive). |
 | **Edit** | Change the skill's name and description through a dialog. |
-| **Delete** | Permanently remove the skill (confirmation dialog). |
+| **Delete** | Remove the skill from the list (confirmation dialog). Published workflows that use it keep working. See [Deleting a skill](#deleting-a-skill). |
 
 The same actions are available on the detail page header - **Download** and **Delete** live under the **⋮ menu** next to **Save** and **Open Copilot**.
+
+### Deleting a Skill
+
+You cannot bring a deleted skill back, and its name becomes free for a new skill. What happens to a workflow that uses the skill depends on its state:
+
+- **Published workflows** keep running with the version they were published with.
+- **Drafts** fail when you test them, with an error that says the skill was not found. You cannot publish the project until you remove the skill from the step named in the error message.
 
 ---
 
@@ -361,13 +379,13 @@ When a skill is attached to an agent (via the Skills tool), the agent receives t
 
 <Accordion title="Can I edit a skill after creating it?">
 
-Yes. The name and description are editable through **Edit** in the list row menu or in the SKILL.md frontmatter, and file contents are editable in the detail view. A rename appears in the page header and skill list immediately after you save.
+Yes. The name and description are editable through **Edit** in the list row menu or in the SKILL.md frontmatter, and file contents are editable in the detail view. A rename appears in the page header and skill list immediately after you save. Published workflows keep the earlier text until you publish them again. See [Published workflows and skill versions](#published-workflows-and-skill-versions).
 
 </Accordion>
 
 <Accordion title="What happens if I delete a skill that's attached to an agent?">
 
-The skill is removed from the organization and no longer appears in the agent's Skills tool catalogue. Agents continue to function but without the knowledge that skill provided.
+Workflows that are already published keep using the version of the skill they were published with. A draft that uses the skill fails when you test it, and you cannot publish it until you remove the skill from the agent. See [Deleting a skill](#deleting-a-skill).
 
 </Accordion>
 

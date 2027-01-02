@@ -16,6 +16,7 @@ service AiSkillFacadeRemoteService {
   rpc GetAiSkillDownload(AiSkillIdRequest) returns (ArchiveResponse);
   rpc GetAiSkillFileContent(SkillFileRequest) returns (FileContentResponse);
   rpc GetAiSkillFilePaths(AiSkillIdRequest) returns (FilePathsResponse);
+  rpc GetAiSkillVersionDownload(AiSkillVersionDownloadRequest) returns (AiSkillVersionDownloadResponse);
   rpc GetAiSkillWithDownload(AiSkillIdRequest) returns (AiSkillDownloadResponse);
   rpc GetAiSkills(google.protobuf.Empty) returns (AiSkillsResponse);
   rpc GetTags(TagIdsRequest) returns (TagsResponse);
@@ -23,6 +24,7 @@ service AiSkillFacadeRemoteService {
   rpc UpdateAiSkill(UpdateAiSkillRequest) returns (AiSkillResponse);
   rpc UpdateAiSkillContent(UpdateAiSkillContentRequest) returns (AiSkillResponse);
   rpc UpdateAiSkillTags(UpdateAiSkillTagsRequest) returns (AiSkillResponse);
+  rpc UpdateAiSkillWithFiles(UpdateAiSkillWithFilesRequest) returns (AiSkillResponse);
 }
 
 message AiSkillDownloadResponse {
@@ -36,6 +38,20 @@ message AiSkillIdRequest {
 
 message AiSkillResponse {
   bytes ai_skill = 1;
+}
+
+message AiSkillVersionDownloadRequest {
+  int64 id = 1;
+  optional string workflow_id = 2;
+  optional int64 job_id = 3;
+  optional int32 pinned_version = 4;
+}
+
+message AiSkillVersionDownloadResponse {
+  string name = 1;
+  optional string description = 2;
+  int32 version = 3;
+  bytes archive = 4;
 }
 
 message AiSkillsResponse {
@@ -101,4 +117,11 @@ message UpdateAiSkillRequest {
 message UpdateAiSkillTagsRequest {
   int64 id = 1;
   bytes tags = 2;
+}
+
+message UpdateAiSkillWithFilesRequest {
+  int64 id = 1;
+  optional string name = 2;
+  optional string description = 3;
+  map<string, string> files = 4;
 }

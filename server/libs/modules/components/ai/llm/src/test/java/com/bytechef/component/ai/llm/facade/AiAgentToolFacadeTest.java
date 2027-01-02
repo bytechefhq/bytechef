@@ -26,16 +26,20 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.ai.tool.FromAiResult;
 import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -397,6 +401,61 @@ class AiAgentToolFacadeTest {
             isNull(), isNull(), anyBoolean());
 
         return inputParametersArgumentCaptor.getValue();
+    }
+
+    @Test
+    void testAnAgentNestedInANestedAgentRunsInTheContextOfTheOuterJob() {
+        ActionContextAware outerActionContext = mock(ActionContextAware.class);
+
+        ActionContext nestedAgentContext = mockNestedAgentContext("aiAgent", "aiAgent", outerActionContext);
+
+        callTool("aiAgent", "aiAgent", nestedAgentContext);
+
+        verify(clusterElementDefinitionService).executeTool(
+            eq("aiAgent"), eq(1), eq("aiAgent"), anyMap(), anyMap(), anyMap(), same(outerActionContext));
+    }
+
+    @Test
+    void testAnApprovalInANestedAgentStaysOutOfTheContextOfTheOuterJob() {
+        ActionContext nestedAgentContext = mockNestedAgentContext(
+            "approval", "requestApproval", mock(ActionContextAware.class));
+
+        callTool("approval", "requestApproval", nestedAgentContext);
+
+        verify(clusterElementDefinitionService).executeTool(
+            eq("approval"), eq(1), eq("requestApproval"), anyMap(), anyMap(), anyMap(), isNull(), isNull(),
+            anyBoolean());
+    }
+
+    private void callTool(String componentName, String clusterElementName, ActionContext actionContext) {
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinition.getComponentName()).thenReturn(componentName);
+        when(clusterElementDefinition.getName()).thenReturn(clusterElementName);
+        when(clusterElementDefinition.getDescription()).thenReturn("A tool.");
+        when(clusterElementDefinitionService.getClusterElementDefinition(componentName, 1, clusterElementName))
+            .thenReturn(clusterElementDefinition);
+
+        ClusterElement clusterElement = new ClusterElement(
+            mock(com.bytechef.platform.configuration.domain.ComponentConnection.class), "A tool", Map.of(),
+            "A tool", componentName + "/v1/" + clusterElementName, Map.of(), componentName + "_1");
+
+        ToolCallback toolCallback = aiAgentToolFacade.getFunctionToolCallback(
+            clusterElement, Map.of(), null, actionContext);
+
+        toolCallback.call("{}");
+    }
+
+    private static ActionContext mockNestedAgentContext(
+        String componentName, String clusterElementName, ActionContextAware outerActionContext) {
+
+        ActionContext nestedAgentContext = mock(
+            ActionContext.class, withSettings().extraInterfaces(JobContextAware.class));
+
+        when(((JobContextAware) nestedAgentContext).toActionContext(componentName, 1, clusterElementName, null))
+            .thenReturn(outerActionContext);
+
+        return nestedAgentContext;
     }
 
     @SuppressWarnings("unchecked")

@@ -16,6 +16,9 @@
 
 package com.bytechef.platform.ai.skill.config;
 
+import static org.mockito.Mockito.mock;
+
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.commons.data.jdbc.converter.FileEntryToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToFileEntryConverter;
 import com.bytechef.file.storage.filesystem.service.FilesystemFileStorageService;
@@ -48,8 +51,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @ComponentScan(
     basePackages = {
-        "com.bytechef.platform.ai.skill.facade", "com.bytechef.platform.ai.skill.service",
-        "com.bytechef.platform.tag.service"
+        "com.bytechef.platform.ai.skill.event", "com.bytechef.platform.ai.skill.facade",
+        "com.bytechef.platform.ai.skill.service", "com.bytechef.platform.tag.service"
     },
     excludeFilters = @Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class))
 @EnableAutoConfiguration
@@ -76,6 +79,11 @@ public class AiSkillIntTestConfiguration {
         return () -> Optional.of(
             SecurityUtils.fetchCurrentUserLogin()
                 .orElse("system"));
+    }
+
+    @Bean
+    WorkflowService workflowService() {
+        return mock(WorkflowService.class);
     }
 
     @EnableJdbcAuditing(auditorAwareRef = "aiSkillAuditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")

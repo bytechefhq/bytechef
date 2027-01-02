@@ -23,7 +23,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -43,6 +53,8 @@ import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.listener.ProjectDeleteEventListener;
+import com.bytechef.automation.configuration.listener.ProjectGitSyncEventListener;
+import com.bytechef.automation.configuration.listener.ProjectPublishPreListener;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
@@ -56,6 +68,7 @@ import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.category.repository.CategoryRepository;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.workflow.WorkflowPublishListener;
 import com.bytechef.platform.file.storage.SharedTemplateFileStorage;
 import com.bytechef.platform.githubproxy.client.model.FileItem;
 import com.bytechef.platform.security.constant.AuthorityConstants;
@@ -89,6 +102,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -161,6 +175,15 @@ public class ProjectFacadeIntTest {
 
     @MockitoBean
     private PreBuiltTemplateService preBuiltTemplateService;
+
+    @MockitoBean
+    private ProjectGitSyncEventListener projectGitSyncEventListener;
+
+    @MockitoBean
+    private ProjectPublishPreListener projectPublishPreListener;
+
+    @MockitoBean
+    private WorkflowPublishListener workflowPublishListener;
 
     private Workspace workspace;
 
@@ -317,7 +340,13 @@ public class ProjectFacadeIntTest {
 
         assertThat(firstVersionWorkflowIds).hasSize(1);
 
+        List<String> existingWorkflowIds = recordExistingWorkflowIdsOnRelease();
+
         projectFacade.deleteProjectVersion(projectDTO.id(), 1);
+
+        verify(workflowPublishListener).onPublishedWorkflowsDelete(firstVersionWorkflowIds);
+
+        assertThat(existingWorkflowIds).containsExactlyElementsOf(firstVersionWorkflowIds);
 
         Project project = projectRepository.findById(projectDTO.id())
             .orElseThrow();
@@ -1493,6 +1522,159 @@ public class ProjectFacadeIntTest {
     }
 
     @Test
+    public void testPublishProjectChecksBeforeTheVersionChangesAndRecordsAfterTheDraftCopiesExist() {
+        ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+        projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+        projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+
+        List<String> workflowIds = getProjectVersionWorkflowIds(projectDTO.id(), 1);
+        List<Integer> checkedProjectVersions = new ArrayList<>();
+        List<String> draftWorkflowIds = new ArrayList<>();
+
+        doAnswer(invocation -> {
+            checkedProjectVersions.add(getLastProjectVersion(projectDTO.id()));
+
+            return null;
+        }).when(workflowPublishListener)
+            .onBeforeWorkflowsPublish(anyList(), anyBoolean());
+        doAnswer(invocation -> {
+            draftWorkflowIds.addAll(getProjectVersionWorkflowIds(projectDTO.id(), 2));
+
+            return null;
+        }).when(workflowPublishListener)
+            .onWorkflowsPublish(anyList());
+
+        projectFacade.publishProject(projectDTO.id(), "first", true);
+
+        InOrder inOrder = inOrder(projectPublishPreListener, workflowPublishListener, projectGitSyncEventListener);
+
+        inOrder.verify(projectPublishPreListener)
+            .onBeforePublishProject(projectDTO.id());
+        inOrder.verify(workflowPublishListener)
+            .onBeforeWorkflowsPublish(workflowIds, true);
+        inOrder.verify(projectGitSyncEventListener)
+            .onBeforePublishProject(any(Project.class));
+        inOrder.verify(workflowPublishListener)
+            .onWorkflowsPublish(workflowIds);
+        inOrder.verifyNoMoreInteractions();
+
+        assertThat(checkedProjectVersions).containsExactly(1);
+        assertThat(draftWorkflowIds)
+            .hasSize(2)
+            .doesNotContainAnyElementsOf(workflowIds)
+            .containsExactlyInAnyOrderElementsOf(getProjectVersionWorkflowIds(projectDTO.id(), 2));
+    }
+
+    @Test
+    public void testPublishProjectChecksTheDefinitionThatThePublishPreListenersWrote() {
+        ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+        projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+
+        String workflowId = getProjectVersionWorkflowIds(projectDTO.id(), 1).getFirst();
+        List<String> checkedLabels = new ArrayList<>();
+
+        doAnswer(invocation -> {
+            Workflow workflow = workflowService.getWorkflow(workflowId);
+
+            workflowService.update(workflowId, "{\"label\":\"regenerated\",\"tasks\":[]}", workflow.getVersion());
+
+            return null;
+        }).when(projectPublishPreListener)
+            .onBeforePublishProject(anyLong());
+        doAnswer(invocation -> {
+            Workflow workflow = workflowService.getWorkflow(workflowId);
+
+            checkedLabels.add(workflow.getLabel());
+
+            return null;
+        }).when(workflowPublishListener)
+            .onBeforeWorkflowsPublish(anyList(), anyBoolean());
+
+        projectFacade.publishProject(projectDTO.id(), "first", false);
+
+        assertThat(checkedLabels).containsExactly("regenerated");
+    }
+
+    @Test
+    public void testPublishProjectPassesFailOnMissingReferenceToTheCheck() {
+        ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+        projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+
+        List<String> workflowIds = getProjectVersionWorkflowIds(projectDTO.id(), 1);
+
+        int newProjectVersion = projectFacade.publishProject(projectDTO.id(), "first", false, false);
+
+        assertThat(newProjectVersion).isEqualTo(2);
+
+        verify(workflowPublishListener).onBeforeWorkflowsPublish(workflowIds, false);
+        verify(workflowPublishListener).onWorkflowsPublish(workflowIds);
+    }
+
+    @Test
+    public void testRegeneratedWorkflowIsSavedAfterAStoppedPublish() {
+        ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+        projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+
+        String workflowId = getProjectVersionWorkflowIds(projectDTO.id(), 1).getFirst();
+
+        Workflow workflow = workflowService.getWorkflow(workflowId);
+
+        String definition = workflow.getDefinition();
+        int version = workflow.getVersion();
+
+        doAnswer(invocation -> {
+            workflowService.update(workflowId, "{\"label\":\"regenerated\",\"tasks\":[]}", version);
+
+            return null;
+        }).when(projectPublishPreListener)
+            .onBeforePublishProject(anyLong());
+        doThrow(new IllegalStateException("stopped")).when(workflowPublishListener)
+            .onBeforeWorkflowsPublish(anyList(), eq(true));
+
+        assertThatThrownBy(() -> projectFacade.publishProject(projectDTO.id(), "first", false))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("stopped");
+
+        Workflow currentWorkflow = workflowService.getWorkflow(workflowId);
+
+        assertThat(currentWorkflow.getDefinition()).isEqualTo(definition);
+        assertThat(currentWorkflow.getVersion()).isEqualTo(version);
+
+        Workflow savedWorkflow = workflowService.update(
+            workflowId, "{\"label\":\"saved\",\"tasks\":[]}", currentWorkflow.getVersion());
+
+        assertThat(savedWorkflow.getLabel()).isEqualTo("saved");
+        assertThat(savedWorkflow.getVersion()).isEqualTo(version + 1);
+    }
+
+    @Test
+    public void testStoppedPublishDoesNotSyncWithGit() {
+        ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+        projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+
+        List<String> workflowIds = getProjectVersionWorkflowIds(projectDTO.id(), 1);
+
+        doThrow(new IllegalStateException("stopped")).when(workflowPublishListener)
+            .onBeforeWorkflowsPublish(anyList(), eq(true));
+
+        assertThatThrownBy(() -> projectFacade.publishProject(projectDTO.id(), "first", true))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("stopped");
+
+        verify(projectGitSyncEventListener, never()).onBeforePublishProject(any(Project.class));
+        verify(workflowPublishListener, never()).onWorkflowsPublish(anyList());
+
+        assertThat(getLastProjectVersion(projectDTO.id())).isEqualTo(1);
+        assertThat(getProjectVersionWorkflowIds(projectDTO.id(), 1)).isEqualTo(workflowIds);
+        assertThat(workflowRepository.findAll()).hasSize(1);
+    }
+
+    @Test
     public void testCreateProjectStartsAtDraftVersionOneWithEqualDates() {
         ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
 
@@ -1896,6 +2078,9 @@ public class ProjectFacadeIntTest {
             assertRequiresBothScopes(
                 PROJECT_ID, "Project", "WORKFLOW_EDIT", "DEPLOYMENT_PUSH",
                 () -> projectFacade.publishProject(PROJECT_ID, "description", false));
+            assertRequiresBothScopes(
+                PROJECT_ID, "Project", "WORKFLOW_EDIT", "DEPLOYMENT_PUSH",
+                () -> projectFacade.publishProject(PROJECT_ID, "description", false, false));
             assertRequiresScope(
                 PROJECT_ID, "Project", "WORKFLOW_EDIT", () -> projectFacade.restoreProjectVersion(PROJECT_ID, 1));
             assertRequiresScope(PROJECT_ID, "Project", "WORKFLOW_EDIT", () -> projectFacade.updateProject(projectDTO));
@@ -1988,6 +2173,34 @@ public class ProjectFacadeIntTest {
     }
 
     @Test
+    public void testDeleteProjectReleasesPublishedWorkflows() {
+        ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+        projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+        projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+
+        projectFacade.publishProject(projectDTO.id(), "first", false);
+        projectFacade.publishProject(projectDTO.id(), "second", false);
+
+        List<String> workflowIds = new ArrayList<>();
+
+        for (int projectVersion = 1; projectVersion <= 3; projectVersion++) {
+            workflowIds.addAll(getProjectVersionWorkflowIds(projectDTO.id(), projectVersion));
+        }
+
+        assertThat(workflowIds).hasSize(6);
+
+        List<String> existingWorkflowIds = recordExistingWorkflowIdsOnRelease();
+
+        projectFacade.deleteProject(projectDTO.id());
+
+        verify(workflowPublishListener, times(1)).onPublishedWorkflowsDelete(anyList());
+
+        assertThat(existingWorkflowIds).containsExactlyInAnyOrderElementsOf(workflowIds);
+        assertThat(workflowRepository.findAll()).isEmpty();
+    }
+
+    @Test
     public void testDeleteProjectInvokesDeleteListenersFirst() {
         ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
 
@@ -1996,6 +2209,25 @@ public class ProjectFacadeIntTest {
         projectFacade.deleteProject(projectDTO.id());
 
         assertThat(RecordingDeleteListenerConfiguration.DELETED_PROJECT_IDS).containsExactly(projectDTO.id());
+    }
+
+    private List<String> recordExistingWorkflowIdsOnRelease() {
+        List<String> existingWorkflowIds = new ArrayList<>();
+
+        doAnswer(invocation -> {
+            List<String> workflowIds = invocation.getArgument(0);
+
+            for (String workflowId : workflowIds) {
+                Workflow workflow = workflowService.getWorkflow(workflowId);
+
+                existingWorkflowIds.add(workflow.getId());
+            }
+
+            return null;
+        }).when(workflowPublishListener)
+            .onPublishedWorkflowsDelete(anyList());
+
+        return existingWorkflowIds;
     }
 
     private ProjectWorkflow addAgentWorkflow(ProjectDTO projectDTO) {
@@ -2007,6 +2239,13 @@ public class ProjectFacadeIntTest {
 
         return projectWorkflowServiceImpl.addWorkflow(
             project.getId(), project.getLastProjectVersion(), agentWorkflow.getId(), ProjectWorkflowType.AI_AGENT);
+    }
+
+    private int getLastProjectVersion(long projectId) {
+        Project project = projectRepository.findById(projectId)
+            .orElseThrow();
+
+        return project.getLastProjectVersion();
     }
 
     private ProjectWorkflow addDataSyncWorkflow(ProjectDTO projectDTO) {

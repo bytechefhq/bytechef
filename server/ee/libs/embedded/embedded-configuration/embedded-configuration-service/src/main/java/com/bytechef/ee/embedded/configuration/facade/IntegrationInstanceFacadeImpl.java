@@ -711,7 +711,7 @@ public class IntegrationInstanceFacadeImpl implements IntegrationInstanceFacade 
         }
 
         return componentConnectionFacade
-            .getComponentConnections(workflowTrigger)
+            .getComponentConnections(integrationInstanceConfigurationWorkflow.getWorkflowId(), workflowTrigger)
             .stream()
             .findFirst()
             .flatMap(workflowConnection -> getConnectionId(

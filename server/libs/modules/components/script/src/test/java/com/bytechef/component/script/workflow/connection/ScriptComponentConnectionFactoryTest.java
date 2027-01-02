@@ -74,7 +74,7 @@ class ScriptComponentConnectionFactoryTest {
             "connections", Map.of("echo", Map.of("componentName", "httpClient", "componentVersion", 1)));
 
         List<ComponentConnection> componentConnections = scriptComponentConnectionFactory.create(
-            "script_1", Map.of(), extensions, componentDefinition("script"));
+            null, "script_1", Map.of(), extensions, componentDefinition("script"));
 
         assertThat(componentConnections).containsExactly(
             ComponentConnection.of("script_1", "echo", "httpClient", 1, false));
@@ -88,7 +88,7 @@ class ScriptComponentConnectionFactoryTest {
             "connections", Map.of("echo", Map.of("componentName", "missingComponent", "componentVersion", 1)));
 
         List<ComponentConnection> componentConnections = scriptComponentConnectionFactory.create(
-            "script_1", Map.of(), extensions, componentDefinition("script"));
+            null, "script_1", Map.of(), extensions, componentDefinition("script"));
 
         assertThat(componentConnections).containsExactly(
             ComponentConnection.of("script_1", "echo", "missingComponent", 1, true));
@@ -99,7 +99,7 @@ class ScriptComponentConnectionFactoryTest {
         registerTaskRunner("kubernetes", new TaskRunnerConnection("kubernetes", 1));
 
         List<ComponentConnection> componentConnections = scriptComponentConnectionFactory.create(
-            "script_1", taskRunnerParameters("kubernetes"), Map.of(), componentDefinition("script"));
+            null, "script_1", taskRunnerParameters("kubernetes"), Map.of(), componentDefinition("script"));
 
         assertThat(componentConnections).containsExactly(
             ComponentConnection.of("script_1", "taskRunner", "kubernetes", 1, true));
@@ -111,7 +111,7 @@ class ScriptComponentConnectionFactoryTest {
 
         assertThat(
             scriptComponentConnectionFactory.create(
-                "script_1", taskRunnerParameters("process"), Map.of(), componentDefinition("script")))
+                null, "script_1", taskRunnerParameters("process"), Map.of(), componentDefinition("script")))
                     .isEmpty();
     }
 
@@ -121,7 +121,7 @@ class ScriptComponentConnectionFactoryTest {
 
         assertThat(
             scriptComponentConnectionFactory.create(
-                "script_1", taskRunnerParameters("kubernetes"), Map.of(), componentDefinition("script")))
+                null, "script_1", taskRunnerParameters("kubernetes"), Map.of(), componentDefinition("script")))
                     .isEmpty();
     }
 
@@ -137,7 +137,7 @@ class ScriptComponentConnectionFactoryTest {
 
         assertThat(
             scriptComponentConnectionFactory.create(
-                "script_1", taskRunnerParameters("process"), extensions, componentDefinition("script")))
+                null, "script_1", taskRunnerParameters("process"), extensions, componentDefinition("script")))
                     .isEmpty();
     }
 

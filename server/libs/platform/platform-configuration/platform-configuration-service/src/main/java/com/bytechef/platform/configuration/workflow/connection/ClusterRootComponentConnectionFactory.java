@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
@@ -55,7 +56,7 @@ class ClusterRootComponentConnectionFactory
 
     @Override
     public List<ComponentConnection> create(
-        String workflowNodeName, Map<String, ?> parameters, Map<String, ?> extensions,
+        @Nullable String workflowId, String workflowNodeName, Map<String, ?> parameters, Map<String, ?> extensions,
         ComponentDefinition componentDefinition) {
 
         List<ComponentConnection> componentConnections = new ArrayList<>();
@@ -67,7 +68,8 @@ class ClusterRootComponentConnectionFactory
                     componentDefinition.getVersion(), componentDefinition.isConnectionRequired()));
         }
 
-        componentConnections.addAll(getComponentConnections(ClusterElementMap.of(extensions), workflowNodeName));
+        componentConnections.addAll(
+            getComponentConnections(workflowId, workflowNodeName, ClusterElementMap.of(extensions)));
 
         return componentConnections;
     }
@@ -95,7 +97,7 @@ class ClusterRootComponentConnectionFactory
     }
 
     private List<ComponentConnection> getComponentConnections(
-        ClusterElementMap clusterElementMap, String workflowNodeName) {
+        @Nullable String workflowId, String workflowNodeName, ClusterElementMap clusterElementMap) {
 
         Set<ComponentConnection> componentConnections = new HashSet<>();
 
@@ -139,7 +141,8 @@ class ClusterRootComponentConnectionFactory
                             .orElse(true)));
 
                 componentConnections.addAll(
-                    getComponentConnections(ClusterElementMap.of(clusterElement.getExtensions()), workflowNodeName));
+                    getComponentConnections(
+                        workflowId, workflowNodeName, ClusterElementMap.of(clusterElement.getExtensions())));
 
                 for (ClusterElementConnectionFactory clusterElementConnectionFactory : clusterElementConnectionFactories) {
                     if (clusterElementConnectionFactory.supports(
@@ -147,7 +150,7 @@ class ClusterRootComponentConnectionFactory
 
                         componentConnections.addAll(
                             clusterElementConnectionFactory.create(
-                                workflowNodeName, clusterElement.getParameters()));
+                                workflowId, workflowNodeName, clusterElement.getParameters()));
                     }
                 }
             }

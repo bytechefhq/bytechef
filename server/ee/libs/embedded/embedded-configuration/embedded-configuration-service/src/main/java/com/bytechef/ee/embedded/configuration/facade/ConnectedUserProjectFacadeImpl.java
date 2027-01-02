@@ -79,6 +79,7 @@ import com.bytechef.platform.configuration.facade.WorkflowFacade;
 import com.bytechef.platform.configuration.facade.WorkflowTestConfigurationFacade;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
+import com.bytechef.platform.configuration.workflow.WorkflowPublishListener;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
@@ -154,6 +155,7 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
     private final TransactionTemplate transactionTemplate;
     private final WorkflowComponentResolver workflowComponentResolver;
     private final WorkflowFacade workflowFacade;
+    private final List<WorkflowPublishListener> workflowPublishListeners;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationFacade workflowTestConfigurationFacade;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
@@ -182,8 +184,8 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, ProjectFacade projectFacade,
         ProjectService projectService, ProjectWorkflowFacade projectWorkflowFacade,
         ProjectWorkflowService projectWorkflowService, WorkflowComponentResolver workflowComponentResolver,
-        WorkflowFacade workflowFacade, WorkflowService workflowService,
-        WorkflowTestConfigurationFacade workflowTestConfigurationFacade,
+        WorkflowFacade workflowFacade, List<WorkflowPublishListener> workflowPublishListeners,
+        WorkflowService workflowService, WorkflowTestConfigurationFacade workflowTestConfigurationFacade,
         WorkflowTestConfigurationService workflowTestConfigurationService) {
         this.automationProjectConfigurationResolver = automationProjectConfigurationResolver;
         this.automationProjectConfigurationService = automationProjectConfigurationService;
@@ -216,6 +218,7 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
         this.transactionTemplate = new TransactionTemplate(platformTransactionManager);
         this.workflowComponentResolver = workflowComponentResolver;
         this.workflowFacade = workflowFacade;
+        this.workflowPublishListeners = workflowPublishListeners;
         this.workflowService = workflowService;
         this.workflowTestConfigurationFacade = workflowTestConfigurationFacade;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
@@ -342,12 +345,32 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
             .getConnectedUserProjectWorkflows(connectedUserProject.getId());
 
         for (ConnectedUserProjectWorkflow connectedUserProjectWorkflow : connectedUserProjectWorkflows) {
+            String automationUuid = connectedUserProjectWorkflow.getAutomationUuid();
+
+            if (automationUuid != null) {
+                connectedUserWorkflowReferenceFacade.deleteReference(
+                    connectedUser.getExternalId(), automationUuid, connectedUser.getEnvironment());
+            }
+        }
+
+        disableProjectDeploymentWorkflows(connectedUserProject.getProjectId());
+
+        notifyPublishedWorkflowsDelete(
+            projectWorkflowService.getProjectWorkflows(connectedUserProject.getProjectId()));
+
+        for (ConnectedUserProjectWorkflow connectedUserProjectWorkflow : connectedUserProjectWorkflows) {
             Optional<ConnectedUserProjectWorkflow> existingConnectedUserProjectWorkflow =
                 connectedUserProjectWorkflowService
                     .fetchConnectedUserProjectWorkflow(connectedUserProjectWorkflow.getId());
 
             if (existingConnectedUserProjectWorkflow.isPresent()) {
-                deleteProjectWorkflow(connectedUserProjectWorkflow.getId());
+                ProjectWorkflow projectWorkflow = projectWorkflowService.getProjectWorkflow(
+                    connectedUserProjectWorkflow.getProjectWorkflowId());
+
+                List<ProjectWorkflow> projectWorkflows = projectWorkflowService.getProjectWorkflows(
+                    connectedUserProject.getProjectId(), projectWorkflow.getUuidAsString());
+
+                deleteProjectWorkflows(connectedUserProject.getId(), projectWorkflows);
             }
         }
 
@@ -367,14 +390,9 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
         List<ProjectWorkflow> projectWorkflows = projectWorkflowService.getProjectWorkflows(
             connectedUserProject.getProjectId(), workflowUuid);
 
-        for (ProjectWorkflow projectWorkflow : projectWorkflows) {
-            connectedUserProjectWorkflowService
-                .fetchConnectedUserProjectWorkflow(connectedUserProject.getId(), projectWorkflow.getId())
-                .ifPresent(connectedUserProjectWorkflow -> connectedUserProjectWorkflowService
-                    .delete(connectedUserProjectWorkflow.getId()));
+        notifyPublishedWorkflowsDelete(projectWorkflows);
 
-            projectWorkflowFacade.deleteWorkflow(projectWorkflow.getWorkflowId());
-        }
+        deleteProjectWorkflows(connectedUserProject.getId(), projectWorkflows);
     }
 
     @Override
@@ -723,7 +741,8 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
                 workflowTestConfigurationConnection.getWorkflowNodeName()))
             .toList();
 
-        int newProjectVersion = projectFacade.publishProject(connectedUserProject.getProjectId(), description, false);
+        int newProjectVersion = projectFacade.publishProject(
+            connectedUserProject.getProjectId(), description, false, false);
 
         if (newProjectVersion == 2) {
             ProjectDeployment projectDeployment = new ProjectDeployment();
@@ -1404,6 +1423,31 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
             .toList();
     }
 
+    private void deleteProjectWorkflows(long connectedUserProjectId, List<ProjectWorkflow> projectWorkflows) {
+        for (ProjectWorkflow projectWorkflow : projectWorkflows) {
+            connectedUserProjectWorkflowService
+                .fetchConnectedUserProjectWorkflow(connectedUserProjectId, projectWorkflow.getId())
+                .ifPresent(connectedUserProjectWorkflow -> connectedUserProjectWorkflowService
+                    .delete(connectedUserProjectWorkflow.getId()));
+
+            projectWorkflowFacade.deleteWorkflow(projectWorkflow.getWorkflowId());
+        }
+    }
+
+    private void disableProjectDeploymentWorkflows(long projectId) {
+        for (ProjectDeployment projectDeployment : projectDeploymentService.getAllProjectDeployments(projectId)) {
+            List<ProjectDeploymentWorkflow> projectDeploymentWorkflows = projectDeploymentWorkflowService
+                .getProjectDeploymentWorkflows(projectDeployment.getId());
+
+            for (ProjectDeploymentWorkflow projectDeploymentWorkflow : projectDeploymentWorkflows) {
+                if (projectDeploymentWorkflow.isEnabled()) {
+                    projectDeploymentFacade.enableProjectDeploymentWorkflow(
+                        projectDeployment.getId(), projectDeploymentWorkflow.getWorkflowId(), false);
+                }
+            }
+        }
+    }
+
     private void disableProjectDeploymentWorkflow(long projectDeploymentId, String workflowUuid) {
         projectWorkflowService.fetchProjectWorkflowWorkflowId(projectDeploymentId, workflowUuid)
             .filter(workflowId -> projectDeploymentWorkflowService.isProjectDeploymentWorkflowEnabled(
@@ -1534,5 +1578,15 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
 
     private static String toWorkflowLabel(String prompt) {
         return StringUtils.abbreviate(StringUtils.normalizeSpace(prompt), 80);
+    }
+
+    private void notifyPublishedWorkflowsDelete(List<ProjectWorkflow> projectWorkflows) {
+        List<String> workflowIds = projectWorkflows.stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+
+        for (WorkflowPublishListener workflowPublishListener : workflowPublishListeners) {
+            workflowPublishListener.onPublishedWorkflowsDelete(workflowIds);
+        }
     }
 }

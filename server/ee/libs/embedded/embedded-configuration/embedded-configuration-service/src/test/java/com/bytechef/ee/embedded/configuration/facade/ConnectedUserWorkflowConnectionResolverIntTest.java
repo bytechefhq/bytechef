@@ -358,9 +358,9 @@ class ConnectedUserWorkflowConnectionResolverIntTest {
 
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenAnswer(invocation -> {
-                WorkflowTask workflowTask = invocation.getArgument(0);
+                WorkflowTask workflowTask = invocation.getArgument(1);
 
                 return List.of(slotsByWorkflowNodeName.get(workflowTask.getName()));
             });

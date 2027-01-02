@@ -1768,12 +1768,12 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         return CollectionUtils.concat(
             workflowTriggers.stream()
                 .flatMap(workflowTrigger -> CollectionUtils.stream(
-                    componentConnectionFacade.getComponentConnections(workflowTrigger)))
+                    componentConnectionFacade.getComponentConnections(workflow.getId(), workflowTrigger)))
                 .toList(),
             workflowTasks.stream()
                 .filter(workflowTask -> !disabledTaskNames.contains(workflowTask.getName()))
                 .flatMap(workflowTask -> CollectionUtils.stream(
-                    componentConnectionFacade.getComponentConnections(workflowTask)))
+                    componentConnectionFacade.getComponentConnections(workflow.getId(), workflowTask)))
                 .toList());
     }
 
@@ -2067,10 +2067,10 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         return Stream.concat(
             workflowTriggers.stream()
                 .flatMap(workflowTrigger -> CollectionUtils.stream(
-                    componentConnectionFacade.getComponentConnections(workflowTrigger))),
+                    componentConnectionFacade.getComponentConnections(workflow.getId(), workflowTrigger))),
             workflowTasks.stream()
                 .flatMap(workflowTask -> CollectionUtils.stream(
-                    componentConnectionFacade.getComponentConnections(workflowTask))))
+                    componentConnectionFacade.getComponentConnections(workflow.getId(), workflowTask))))
             .map(WorkflowNodeConnection::of)
             .collect(Collectors.toSet());
     }
@@ -2402,7 +2402,8 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     private Long getConnectionId(
         ProjectDeploymentWorkflow projectDeploymentWorkflow, WorkflowTrigger workflowTrigger) {
 
-        return componentConnectionFacade.getComponentConnections(workflowTrigger)
+        return componentConnectionFacade
+            .getComponentConnections(projectDeploymentWorkflow.getWorkflowId(), workflowTrigger)
             .stream()
             .findFirst()
             .flatMap(workflowConnection -> getConnectionId(

@@ -11,6 +11,8 @@ import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillDownloadRespon
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillFacadeRemoteServiceGrpc;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillIdRequest;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillResponse;
+import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillVersionDownloadRequest;
+import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillVersionDownloadResponse;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillsResponse;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.ArchiveResponse;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.CreateAiSkillFromInstructionsRequest;
@@ -24,12 +26,18 @@ import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.TagsResponse;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.UpdateAiSkillContentRequest;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.UpdateAiSkillRequest;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.UpdateAiSkillTagsRequest;
+import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.UpdateAiSkillWithFilesRequest;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionDownload;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionSelector;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.Empty;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * @version ee
@@ -38,6 +46,8 @@ import io.grpc.stub.StreamObserver;
  */
 public class AiSkillFacadeRemoteServiceGrpcServer
     extends AiSkillFacadeRemoteServiceGrpc.AiSkillFacadeRemoteServiceImplBase {
+
+    private static final Logger log = LoggerFactory.getLogger(AiSkillFacadeRemoteServiceGrpcServer.class);
 
     private final AiSkillFacade aiSkillFacade;
     private final AiSkillProtoMapper aiSkillProtoMapper;
@@ -118,6 +128,49 @@ public class AiSkillFacadeRemoteServiceGrpcServer
     }
 
     @Override
+    public void getAiSkillVersionDownload(
+        AiSkillVersionDownloadRequest request, StreamObserver<AiSkillVersionDownloadResponse> responseObserver) {
+
+        AiSkillVersionSelector selector = new AiSkillVersionSelector(
+            request.hasWorkflowId() ? request.getWorkflowId() : null, request.hasJobId() ? request.getJobId() : null,
+            request.hasPinnedVersion() ? request.getPinnedVersion() : null);
+
+        AiSkillVersionDownload aiSkillVersionDownload;
+
+        try {
+            aiSkillVersionDownload = aiSkillFacade.getAiSkillVersionDownload(request.getId(), selector);
+        } catch (IllegalStateException illegalStateException) {
+            String unknownWorkflowMessage = selector.toUnknownWorkflowMessage(request.getId());
+
+            if (!unknownWorkflowMessage.equals(illegalStateException.getMessage())) {
+                throw illegalStateException;
+            }
+
+            log.warn(unknownWorkflowMessage, illegalStateException);
+
+            responseObserver.onError(
+                Status.FAILED_PRECONDITION.withDescription(unknownWorkflowMessage)
+                    .asRuntimeException());
+
+            return;
+        }
+
+        AiSkillVersionDownloadResponse.Builder builder = AiSkillVersionDownloadResponse.newBuilder()
+            .setArchive(ByteString.copyFrom(aiSkillVersionDownload.bytes()))
+            .setName(aiSkillVersionDownload.name())
+            .setVersion(aiSkillVersionDownload.version());
+
+        String description = aiSkillVersionDownload.description();
+
+        if (description != null) {
+            builder.setDescription(description);
+        }
+
+        responseObserver.onNext(builder.build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
     public void getAiSkillWithDownload(
         AiSkillIdRequest request, StreamObserver<AiSkillDownloadResponse> responseObserver) {
 
@@ -179,6 +232,17 @@ public class AiSkillFacadeRemoteServiceGrpcServer
     public void updateAiSkillTags(UpdateAiSkillTagsRequest request, StreamObserver<AiSkillResponse> responseObserver) {
         reply(
             aiSkillFacade.updateAiSkillTags(request.getId(), aiSkillProtoMapper.toTags(request.getTags())),
+            responseObserver);
+    }
+
+    @Override
+    public void updateAiSkillWithFiles(
+        UpdateAiSkillWithFilesRequest request, StreamObserver<AiSkillResponse> responseObserver) {
+
+        reply(
+            aiSkillFacade.updateAiSkill(
+                request.getId(), request.hasName() ? request.getName() : null,
+                request.hasDescription() ? request.getDescription() : null, request.getFilesMap()),
             responseObserver);
     }
 

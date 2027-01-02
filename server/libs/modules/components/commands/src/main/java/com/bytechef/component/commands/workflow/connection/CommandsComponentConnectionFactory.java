@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -54,7 +55,7 @@ class CommandsComponentConnectionFactory implements ComponentConnectionFactory, 
 
     @Override
     public List<ComponentConnection> create(
-        String workflowNodeName, Map<String, ?> parameters, Map<String, ?> extensions,
+        @Nullable String workflowId, String workflowNodeName, Map<String, ?> parameters, Map<String, ?> extensions,
         ComponentDefinition componentDefinition) {
 
         List<ComponentConnection> declaredComponentConnections = ComponentConnection.of(

@@ -60,6 +60,7 @@ import com.bytechef.platform.configuration.dto.VersionWorkflowChanges;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.configuration.workflow.WorkflowPreDeleteListener;
+import com.bytechef.platform.configuration.workflow.WorkflowPublishListener;
 import com.bytechef.platform.configuration.workflow.WorkflowUpdateGuard;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
@@ -123,6 +124,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     private final WorkflowComponentResolver workflowComponentResolver;
     private final WorkflowNodeTestOutputService workflowNodeTestOutputService;
     private final List<WorkflowPreDeleteListener> workflowPreDeleteListeners;
+    private final List<WorkflowPublishListener> workflowPublishListeners;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
     private final List<WorkflowUpdateGuard> workflowUpdateGuards;
@@ -143,7 +145,8 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
         TagService tagService, WorkflowComponentResolver workflowComponentResolver,
         WorkflowNodeTestOutputService workflowNodeTestOutputService, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService,
-        List<WorkflowPreDeleteListener> workflowPreDeleteListeners, List<WorkflowUpdateGuard> workflowUpdateGuards) {
+        List<WorkflowPreDeleteListener> workflowPreDeleteListeners,
+        List<WorkflowPublishListener> workflowPublishListeners, List<WorkflowUpdateGuard> workflowUpdateGuards) {
 
         this.automationProjectConfigurationResolver = automationProjectConfigurationResolver;
         this.automationProjectConfigurationService = automationProjectConfigurationService;
@@ -166,6 +169,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
         this.workflowNodeTestOutputService = workflowNodeTestOutputService;
         this.workflowService = workflowService;
         this.workflowPreDeleteListeners = workflowPreDeleteListeners;
+        this.workflowPublishListeners = workflowPublishListeners;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
         this.workflowUpdateGuards = workflowUpdateGuards;
     }
@@ -231,9 +235,17 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
 
         List<ProjectWorkflow> projectWorkflows = projectWorkflowService.getProjectWorkflows(projectId);
 
-        for (ProjectWorkflow projectWorkflow : projectWorkflows) {
+        List<String> workflowIds = projectWorkflows.stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+
+        for (WorkflowPublishListener workflowPublishListener : workflowPublishListeners) {
+            workflowPublishListener.onPublishedWorkflowsDelete(workflowIds);
+        }
+
+        for (String workflowId : workflowIds) {
             for (WorkflowPreDeleteListener workflowPreDeleteListener : workflowPreDeleteListeners) {
-                workflowPreDeleteListener.onWorkflowPreDelete(projectWorkflow.getWorkflowId());
+                workflowPreDeleteListener.onWorkflowPreDelete(workflowId);
             }
         }
 
@@ -242,15 +254,9 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
                 .map(ProjectWorkflow::getId)
                 .toList());
 
-        workflowService.delete(
-            projectWorkflows.stream()
-                .map(ProjectWorkflow::getWorkflowId)
-                .toList());
+        workflowService.delete(workflowIds);
 
-        workflowTestConfigurationService.delete(
-            projectWorkflows.stream()
-                .map(ProjectWorkflow::getWorkflowId)
-                .toList());
+        workflowTestConfigurationService.delete(workflowIds);
 
         automationProjectService.delete(projectId);
 
@@ -614,7 +620,11 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
         List<ProjectWorkflow> oldProjectWorkflows = projectWorkflowService.getProjectWorkflows(
             project.getId(), oldProjectVersion);
 
-        int newProjectVersion = projectService.publishProject(project.getId(), description, false);
+        List<String> oldWorkflowIds = oldProjectWorkflows.stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+
+        int newProjectVersion = projectService.publishProject(project.getId(), description, false, true);
 
         for (ProjectWorkflow oldProjectWorkflow : oldProjectWorkflows) {
             String oldWorkflowId = oldProjectWorkflow.getWorkflowId();
@@ -629,6 +639,10 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
 
             workflowTestConfigurationService.updateWorkflowId(oldWorkflowId, duplicatedWorkflow.getId());
             workflowNodeTestOutputService.updateWorkflowId(oldWorkflowId, duplicatedWorkflow.getId());
+        }
+
+        for (WorkflowPublishListener workflowPublishListener : workflowPublishListeners) {
+            workflowPublishListener.onWorkflowsPublish(oldWorkflowIds);
         }
 
         return newProjectVersion;

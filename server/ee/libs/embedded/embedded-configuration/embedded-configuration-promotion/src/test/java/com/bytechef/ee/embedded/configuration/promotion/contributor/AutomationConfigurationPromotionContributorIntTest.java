@@ -212,7 +212,7 @@ class AutomationConfigurationPromotionContributorIntTest {
             .getComponentConnections(any(Workflow.class));
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(List.of(new ComponentConnection("slack", 1, "slack_1", "slack", true)));
     }
 
@@ -333,7 +333,7 @@ class AutomationConfigurationPromotionContributorIntTest {
 
         Fixture fixture = createFixture();
 
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(List.of(new ComponentConnection(usedComponentName, 1, "slack_1", usedComponentName, true)));
 
         automationProjectConfigurationService.updateWorkflowProvidedValues(

@@ -35,7 +35,11 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.script.constant.ScriptConstants;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionDownload;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionSelector;
 import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
@@ -88,6 +92,7 @@ public class AiAgentUtilsSkillsTool implements AiAgentUtilsClusterElementContrib
     private static final Pattern FRONTMATTER_DESCRIPTION_PATTERN = Pattern.compile(
         "^---\\s*\\n.*?^description:\\s*(.+?)\\s*$", Pattern.MULTILINE | Pattern.DOTALL);
     private static final String SKILLS = "skills";
+    private static final String SKILLS_TOOL = "skillsTool";
     private static final String SCRIPT_TOOL_INPUT = "input";
     private static final String SCRIPT_TOOL_INPUT_SCHEMA = """
         {
@@ -116,7 +121,7 @@ public class AiAgentUtilsSkillsTool implements AiAgentUtilsClusterElementContrib
         this.polyglotEngine = polyglotEngine;
 
         this.clusterElementDefinition =
-            ComponentDsl.<MultipleConnectionsToolCallbackProviderFunction>clusterElement("skillsTool")
+            ComponentDsl.<MultipleConnectionsToolCallbackProviderFunction>clusterElement(SKILLS_TOOL)
                 .title("Skills Tool")
                 .description(
                     "Extend AI agent capabilities with reusable, composable knowledge modules "
@@ -159,6 +164,8 @@ public class AiAgentUtilsSkillsTool implements AiAgentUtilsClusterElementContrib
             throw new IllegalArgumentException("At least one skill must be configured");
         }
 
+        AiSkillVersionSelector selector = toSelector(context);
+
         for (Long skillId : skillIds) {
             if (skillId == null) {
                 String reason = "Unexpected null skill item in configuration";
@@ -171,7 +178,10 @@ public class AiAgentUtilsSkillsTool implements AiAgentUtilsClusterElementContrib
             }
 
             try {
-                byte[] zipBytes = aiSkillFacade.getAiSkillDownload(skillId);
+                AiSkillVersionDownload aiSkillVersionDownload = aiSkillFacade.getAiSkillVersionDownload(
+                    skillId, selector);
+
+                byte[] zipBytes = aiSkillVersionDownload.bytes();
 
                 SkillExtraction extraction = extractSkillResources(zipBytes, skillId, context);
 
@@ -212,7 +222,6 @@ public class AiAgentUtilsSkillsTool implements AiAgentUtilsClusterElementContrib
 
         List<ToolCallback> allToolCallbacks = new ArrayList<>(Arrays.asList(toolCallbackProvider.getToolCallbacks()));
 
-        JobContextAware jobContextAware = (JobContextAware) context;
         Map<String, ComponentConnection> scriptComponentConnections = getScriptComponentConnections(
             scriptComponentNames, extensions, componentConnections);
 
@@ -220,7 +229,7 @@ public class AiAgentUtilsSkillsTool implements AiAgentUtilsClusterElementContrib
             for (ScriptEntry scriptEntry : skillScripts.scripts()) {
                 ToolCallback scriptToolCallback = createScriptToolCallback(
                     skillScripts.name(), skillScripts.description(), scriptEntry,
-                    scriptComponentConnections, jobContextAware);
+                    scriptComponentConnections, (JobContextAware) context);
 
                 allToolCallbacks.add(scriptToolCallback);
             }
@@ -418,6 +427,34 @@ public class AiAgentUtilsSkillsTool implements AiAgentUtilsClusterElementContrib
 
         return matcher.find() ? matcher.group(1)
             .trim() : "";
+    }
+
+    private static @Nullable String getWorkflowId(JobContextAware jobContextAware) {
+        if (jobContextAware instanceof ActionContextAware actionContextAware) {
+            return actionContextAware.getWorkflowId();
+        }
+
+        if (jobContextAware instanceof ClusterElementContextAware clusterElementContextAware) {
+            return clusterElementContextAware.getWorkflowId();
+        }
+
+        if (jobContextAware.toActionContext(
+            "aiAgentUtils", 1, SKILLS_TOOL, null) instanceof ActionContextAware actionContextAware) {
+
+            return actionContextAware.getWorkflowId();
+        }
+
+        return null;
+    }
+
+    private static AiSkillVersionSelector toSelector(Context context) {
+        if (!(context instanceof JobContextAware jobContextAware)) {
+            return new AiSkillVersionSelector(null, null, null);
+        }
+
+        Long jobId = context.isEditorEnvironment() ? null : jobContextAware.getJobId();
+
+        return new AiSkillVersionSelector(getWorkflowId(jobContextAware), jobId, null);
     }
 
     private static String sanitizeToolName(String name) {

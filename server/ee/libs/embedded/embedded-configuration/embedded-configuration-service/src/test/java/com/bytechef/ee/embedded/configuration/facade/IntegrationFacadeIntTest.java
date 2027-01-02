@@ -67,6 +67,7 @@ import com.bytechef.platform.configuration.facade.WorkflowTestConfigurationFacad
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
+import com.bytechef.platform.configuration.workflow.WorkflowPublishListener;
 import com.bytechef.platform.connection.facade.ConnectionFacade;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.mcp.service.McpComponentService;
@@ -83,6 +84,7 @@ import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -179,6 +181,9 @@ public class IntegrationFacadeIntTest {
 
     @Autowired
     private WorkflowCrudRepository workflowRepository;
+
+    @MockitoBean
+    private WorkflowPublishListener workflowPublishListener;
 
     @Autowired
     private WorkflowService workflowService;
@@ -277,7 +282,24 @@ public class IntegrationFacadeIntTest {
         assertThat(integrationRepository.count()).isEqualTo(2);
         assertThat(tagRepository.count()).isEqualTo(1);
 
-        integrationFacade.deleteIntegration(integrationDTO1.id());
+        long integrationId = integrationDTO1.id();
+
+        integrationWorkflowFacade.addWorkflow(integrationId, VERSION_1_WORKFLOW_DEFINITION);
+        integrationWorkflowFacade.addWorkflow(integrationId, ADDED_WORKFLOW_DEFINITION);
+        integrationFacade.publishIntegration(integrationId, "first");
+
+        List<String> workflowIds = new ArrayList<>(getIntegrationVersionWorkflowIds(integrationId, 1));
+
+        workflowIds.addAll(getIntegrationVersionWorkflowIds(integrationId, 2));
+
+        assertThat(workflowIds).hasSize(4);
+
+        integrationFacade.deleteIntegration(integrationId);
+
+        Mockito.verify(workflowPublishListener)
+            .onPublishedWorkflowsDelete(
+                Mockito.argThat(releasedWorkflowIds -> releasedWorkflowIds.size() == workflowIds.size() &&
+                    releasedWorkflowIds.containsAll(workflowIds)));
 
         assertThat(integrationRepository.count()).isEqualTo(1);
 
@@ -537,6 +559,68 @@ public class IntegrationFacadeIntTest {
     }
 
     @Test
+    public void testPublishIntegrationChecksBeforeTheVersionChangesAndRecordsAfterTheDraftCopiesExist() {
+        long integrationId = Validate.notNull(createIntegration("recorded").getId(), "id");
+
+        integrationWorkflowFacade.addWorkflow(integrationId, VERSION_1_WORKFLOW_DEFINITION);
+        integrationWorkflowFacade.addWorkflow(integrationId, ADDED_WORKFLOW_DEFINITION);
+
+        List<String> workflowIds = getIntegrationVersionWorkflowIds(integrationId, 1);
+        List<Integer> checkedIntegrationVersions = new ArrayList<>();
+        List<String> draftWorkflowIds = new ArrayList<>();
+
+        Mockito.doAnswer(invocation -> {
+            checkedIntegrationVersions.add(getLastIntegrationVersion(integrationId));
+
+            return null;
+        })
+            .when(workflowPublishListener)
+            .onBeforeWorkflowsPublish(Mockito.anyList(), Mockito.anyBoolean());
+        Mockito.doAnswer(invocation -> {
+            draftWorkflowIds.addAll(getIntegrationVersionWorkflowIds(integrationId, 2));
+
+            return null;
+        })
+            .when(workflowPublishListener)
+            .onWorkflowsPublish(Mockito.anyList());
+
+        integrationFacade.publishIntegration(integrationId, "first");
+
+        Mockito.verify(workflowPublishListener)
+            .onBeforeWorkflowsPublish(workflowIds, true);
+        Mockito.verify(workflowPublishListener)
+            .onWorkflowsPublish(workflowIds);
+
+        assertThat(checkedIntegrationVersions).containsExactly(1);
+        assertThat(draftWorkflowIds)
+            .hasSize(2)
+            .doesNotContainAnyElementsOf(workflowIds);
+    }
+
+    @Test
+    public void testStoppedPublishLeavesTheIntegrationUnchanged() {
+        long integrationId = Validate.notNull(createIntegration("stopped").getId(), "id");
+
+        integrationWorkflowFacade.addWorkflow(integrationId, VERSION_1_WORKFLOW_DEFINITION);
+
+        List<String> workflowIds = getIntegrationVersionWorkflowIds(integrationId, 1);
+
+        Mockito.doThrow(new IllegalStateException("stopped"))
+            .when(workflowPublishListener)
+            .onBeforeWorkflowsPublish(Mockito.anyList(), Mockito.eq(true));
+
+        assertThatThrownBy(() -> integrationFacade.publishIntegration(integrationId, "first"))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("stopped");
+
+        Mockito.verify(workflowPublishListener, Mockito.never())
+            .onWorkflowsPublish(Mockito.anyList());
+
+        assertThat(getLastIntegrationVersion(integrationId)).isEqualTo(1);
+        assertThat(getIntegrationVersionWorkflowIds(integrationId, 1)).isEqualTo(workflowIds);
+    }
+
+    @Test
     public void testRestoreIntegrationVersion() {
         long integrationId = Validate.notNull(createIntegration("restore").getId(), "id");
 
@@ -683,6 +767,21 @@ public class IntegrationFacadeIntTest {
             .filter(integrationDTO -> Objects.equals(integrationDTO.id(), integrationId))
             .findFirst()
             .orElseThrow();
+    }
+
+    private List<String> getIntegrationVersionWorkflowIds(long integrationId, int integrationVersion) {
+        return integrationWorkflowRepository
+            .findAllByIntegrationIdAndIntegrationVersion(integrationId, integrationVersion)
+            .stream()
+            .map(IntegrationWorkflow::getWorkflowId)
+            .toList();
+    }
+
+    private int getLastIntegrationVersion(long integrationId) {
+        Integration integration = integrationRepository.findById(integrationId)
+            .orElseThrow();
+
+        return integration.getLastIntegrationVersion();
     }
 
     private Integration createIntegration(String name) {

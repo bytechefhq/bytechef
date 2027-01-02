@@ -19,6 +19,7 @@ package com.bytechef.platform.configuration.workflow.connection;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Supplements {@link ComponentConnectionFactory} for cluster elements that require dynamic connection discovery (e.g.
@@ -40,5 +41,6 @@ public interface ClusterElementConnectionFactory {
     /**
      * Creates component connections for the cluster element identified by the given workflow node name and parameters.
      */
-    List<ComponentConnection> create(String workflowNodeName, Map<String, ?> parameters);
+    List<ComponentConnection> create(
+        @Nullable String workflowId, String workflowNodeName, Map<String, ?> parameters);
 }

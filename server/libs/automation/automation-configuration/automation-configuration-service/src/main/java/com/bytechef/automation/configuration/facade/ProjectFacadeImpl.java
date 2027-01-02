@@ -59,6 +59,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.configuration.workflow.WorkflowPreDeleteListener;
+import com.bytechef.platform.configuration.workflow.WorkflowPublishListener;
 import com.bytechef.platform.file.storage.SharedTemplateFileStorage;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
@@ -128,6 +129,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
     private final WorkflowNodeTestOutputService workflowNodeTestOutputService;
     private final List<WorkflowPreDeleteListener> workflowPreDeleteListeners;
+    private final List<WorkflowPublishListener> workflowPublishListeners;
     private final List<ProjectDeleteEventListener> projectDeleteEventListeners;
     private final List<ProjectContentContributor> projectContentContributors;
 
@@ -145,6 +147,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
         WorkflowTestConfigurationService workflowTestConfigurationService,
         WorkflowNodeTestOutputService workflowNodeTestOutputService,
         List<WorkflowPreDeleteListener> workflowPreDeleteListeners,
+        List<WorkflowPublishListener> workflowPublishListeners,
         List<ProjectDeleteEventListener> projectDeleteEventListeners,
         List<ProjectContentContributor> projectContentContributors) {
 
@@ -168,6 +171,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
         this.workflowTestConfigurationService = workflowTestConfigurationService;
         this.workflowNodeTestOutputService = workflowNodeTestOutputService;
         this.workflowPreDeleteListeners = workflowPreDeleteListeners;
+        this.workflowPublishListeners = workflowPublishListeners;
         this.projectDeleteEventListeners = projectDeleteEventListeners;
         this.projectContentContributors = projectContentContributors;
     }
@@ -220,20 +224,20 @@ public class ProjectFacadeImpl implements ProjectFacade {
 
         List<ProjectWorkflow> projectWorkflows = projectWorkflowService.getProjectWorkflows(id);
 
+        List<String> workflowIds = projectWorkflows.stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+
+        notifyPublishedWorkflowsDelete(workflowIds);
+
         projectWorkflowService.delete(
             projectWorkflows.stream()
                 .map(ProjectWorkflow::getId)
                 .toList());
 
-        workflowService.delete(
-            projectWorkflows.stream()
-                .map(ProjectWorkflow::getWorkflowId)
-                .toList());
+        workflowService.delete(workflowIds);
 
-        workflowTestConfigurationService.delete(
-            projectWorkflows.stream()
-                .map(ProjectWorkflow::getWorkflowId)
-                .toList());
+        workflowTestConfigurationService.delete(workflowIds);
 
         projectService.delete(id);
 
@@ -261,7 +265,15 @@ public class ProjectFacadeImpl implements ProjectFacade {
                 ProjectErrorType.PROJECT_VERSION_DEPLOYED);
         }
 
-        for (ProjectWorkflow projectWorkflow : projectWorkflowService.getProjectWorkflows(id, projectVersion)) {
+        List<ProjectWorkflow> projectWorkflows = projectWorkflowService.getProjectWorkflows(id, projectVersion);
+
+        List<String> workflowIds = projectWorkflows.stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+
+        notifyPublishedWorkflowsDelete(workflowIds);
+
+        for (ProjectWorkflow projectWorkflow : projectWorkflows) {
             deleteProjectWorkflow(projectWorkflow);
         }
 
@@ -581,31 +593,20 @@ public class ProjectFacadeImpl implements ProjectFacade {
     })
     @PreAuthorize("hasPermission(#id, 'Project', 'WORKFLOW_EDIT') and hasPermission(#id, 'Project', 'DEPLOYMENT_PUSH')")
     public int publishProject(long id, String description, boolean syncWithGit) {
-        Project project = projectService.getProject(id);
+        return publishProjectVersion(id, description, syncWithGit, true);
+    }
 
-        int oldProjectVersion = project.getLastProjectVersion();
+    @Override
+    @Audited(event = ProjectAuditEvents.PROJECT_PUBLISHED, data = {
+        @AuditData(key = "projectId", value = "#id"),
+        @AuditData(key = "projectVersion", value = "#result"),
+        @AuditData(key = "syncWithGit", value = "#syncWithGit")
+    })
+    @PreAuthorize("hasPermission(#id, 'Project', 'WORKFLOW_EDIT') and hasPermission(#id, 'Project', 'DEPLOYMENT_PUSH')")
+    public int publishProject(
+        long id, String description, boolean syncWithGit, boolean failOnMissingReference) {
 
-        List<ProjectWorkflow> oldProjectWorkflows = projectWorkflowService.getProjectWorkflows(
-            project.getId(), oldProjectVersion);
-
-        int newProjectVersion = projectService.publishProject(id, description, syncWithGit);
-
-        for (ProjectWorkflow oldProjectWorkflow : oldProjectWorkflows) {
-            String oldWorkflowId = oldProjectWorkflow.getWorkflowId();
-
-            Workflow duplicatedWorkflow = workflowService.duplicateWorkflowPreservingAudit(oldWorkflowId);
-
-            oldProjectWorkflow.setProjectVersion(newProjectVersion);
-            oldProjectWorkflow.setWorkflowId(duplicatedWorkflow.getId());
-
-            projectWorkflowService.publishWorkflow(
-                project.getId(), oldProjectVersion, oldWorkflowId, oldProjectWorkflow);
-
-            workflowTestConfigurationService.updateWorkflowId(oldWorkflowId, duplicatedWorkflow.getId());
-            workflowNodeTestOutputService.updateWorkflowId(oldWorkflowId, duplicatedWorkflow.getId());
-        }
-
-        return newProjectVersion;
+        return publishProjectVersion(id, description, syncWithGit, failOnMissingReference);
     }
 
     @Override
@@ -1055,6 +1056,51 @@ public class ProjectFacadeImpl implements ProjectFacade {
         }
 
         return projectId;
+    }
+
+    private void notifyPublishedWorkflowsDelete(List<String> workflowIds) {
+        for (WorkflowPublishListener workflowPublishListener : workflowPublishListeners) {
+            workflowPublishListener.onPublishedWorkflowsDelete(workflowIds);
+        }
+    }
+
+    private int publishProjectVersion(
+        long id, String description, boolean syncWithGit, boolean failOnMissingReference) {
+
+        Project project = projectService.getProject(id);
+
+        int oldProjectVersion = project.getLastProjectVersion();
+
+        List<ProjectWorkflow> oldProjectWorkflows = projectWorkflowService.getProjectWorkflows(
+            project.getId(), oldProjectVersion);
+
+        List<String> oldWorkflowIds = oldProjectWorkflows.stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+
+        int newProjectVersion = projectService.publishProject(
+            id, description, syncWithGit, failOnMissingReference);
+
+        for (ProjectWorkflow oldProjectWorkflow : oldProjectWorkflows) {
+            String oldWorkflowId = oldProjectWorkflow.getWorkflowId();
+
+            Workflow duplicatedWorkflow = workflowService.duplicateWorkflowPreservingAudit(oldWorkflowId);
+
+            oldProjectWorkflow.setProjectVersion(newProjectVersion);
+            oldProjectWorkflow.setWorkflowId(duplicatedWorkflow.getId());
+
+            projectWorkflowService.publishWorkflow(
+                project.getId(), oldProjectVersion, oldWorkflowId, oldProjectWorkflow);
+
+            workflowTestConfigurationService.updateWorkflowId(oldWorkflowId, duplicatedWorkflow.getId());
+            workflowNodeTestOutputService.updateWorkflowId(oldWorkflowId, duplicatedWorkflow.getId());
+        }
+
+        for (WorkflowPublishListener workflowPublishListener : workflowPublishListeners) {
+            workflowPublishListener.onWorkflowsPublish(oldWorkflowIds);
+        }
+
+        return newProjectVersion;
     }
 
     private TemplateFiles readTemplate(byte[] data, boolean sharedTemplate) {

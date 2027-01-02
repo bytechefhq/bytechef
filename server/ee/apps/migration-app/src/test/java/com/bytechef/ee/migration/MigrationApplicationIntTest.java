@@ -42,6 +42,16 @@ class MigrationApplicationIntTest {
     }
 
     @Test
+    void testSkillVersionBackfillRuns() {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM databasechangelog WHERE id IN ('20261230000002-1', '20261230000002-2') " +
+                "AND exectype = 'EXECUTED'",
+            Integer.class);
+
+        assertThat(count).isEqualTo(2);
+    }
+
+    @Test
     void testMonoOnlyChangesetRuns() {
         Integer count = jdbcTemplate.queryForObject(
             "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'api_key'", Integer.class);

@@ -1273,7 +1273,7 @@ public class TriggerSubscriptionManager implements DisposableBean {
     }
 
     private int publishProject(long projectId) {
-        int draftProjectVersion = projectFacade.publishProject(projectId, null, false);
+        int draftProjectVersion = projectFacade.publishProject(projectId, null, false, false);
 
         return draftProjectVersion - 1;
     }

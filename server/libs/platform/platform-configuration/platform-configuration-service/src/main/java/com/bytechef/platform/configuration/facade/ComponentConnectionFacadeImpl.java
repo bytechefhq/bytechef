@@ -36,6 +36,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 /**
@@ -119,7 +120,7 @@ public class ComponentConnectionFacadeImpl implements ComponentConnectionFacade 
 
                 componentConnections.addAll(
                     clusterElementConnectionFactory.create(
-                        clusterElementWorkflowNodeName, clusterElement.getParameters()));
+                        workflowId, clusterElementWorkflowNodeName, clusterElement.getParameters()));
             }
         }
 
@@ -131,11 +132,11 @@ public class ComponentConnectionFacadeImpl implements ComponentConnectionFacade 
         Workflow workflow = workflowService.getWorkflow(workflowId);
 
         return WorkflowTrigger.fetch(workflow, workflowNodeName)
-            .map(this::getComponentConnections)
+            .map(workflowTrigger -> getComponentConnections(workflowId, workflowTrigger))
             .orElseGet(() -> {
                 WorkflowTask workflowTask = workflow.getTask(workflowNodeName);
 
-                return getComponentConnections(workflowTask);
+                return getComponentConnections(workflowId, workflowTask);
             })
             .stream()
             .filter(workflowConnection -> Objects.equals(workflowConnection.key(), key))
@@ -144,15 +145,17 @@ public class ComponentConnectionFacadeImpl implements ComponentConnectionFacade 
     }
 
     @Override
-    public List<ComponentConnection> getComponentConnections(WorkflowTask workflowTask) {
+    public List<ComponentConnection> getComponentConnections(@Nullable String workflowId, WorkflowTask workflowTask) {
         return getComponentConnections(
-            workflowTask.getName(), workflowTask.getType(), workflowTask.getParameters(), workflowTask.getExtensions());
+            workflowId, workflowTask.getName(), workflowTask.getType(), workflowTask.getParameters(),
+            workflowTask.getExtensions());
     }
 
     @Override
-    public List<ComponentConnection> getComponentConnections(WorkflowTrigger workflowTrigger) {
+    public List<ComponentConnection>
+        getComponentConnections(@Nullable String workflowId, WorkflowTrigger workflowTrigger) {
         return getComponentConnections(
-            workflowTrigger.getName(), workflowTrigger.getType(), workflowTrigger.getParameters(),
+            workflowId, workflowTrigger.getName(), workflowTrigger.getType(), workflowTrigger.getParameters(),
             workflowTrigger.getExtensions());
     }
 
@@ -161,11 +164,11 @@ public class ComponentConnectionFacadeImpl implements ComponentConnectionFacade 
         Workflow workflow = workflowService.getWorkflow(workflowId);
 
         return WorkflowTrigger.fetch(workflow, workflowNodeName)
-            .map(this::getComponentConnections)
+            .map(workflowTrigger -> getComponentConnections(workflowId, workflowTrigger))
             .orElseGet(() -> {
                 WorkflowTask workflowTask = workflow.getTask(workflowNodeName);
 
-                return getComponentConnections(workflowTask);
+                return getComponentConnections(workflowId, workflowTask);
             });
     }
 
@@ -181,7 +184,8 @@ public class ComponentConnectionFacadeImpl implements ComponentConnectionFacade 
     }
 
     private List<ComponentConnection> getComponentConnections(
-        String workflowNodeName, String type, Map<String, ?> parameters, Map<String, ?> extensions) {
+        @Nullable String workflowId, String workflowNodeName, String type, Map<String, ?> parameters,
+        Map<String, ?> extensions) {
 
         WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(type);
 
@@ -193,7 +197,7 @@ public class ComponentConnectionFacadeImpl implements ComponentConnectionFacade 
             .fetchComponentDefinition(workflowNodeType.name(), workflowNodeType.version())
             .map(componentDefinition -> componentConnectionFactoryResolver.resolve(componentDefinition)
                 .map(workflowConnectionFactory -> workflowConnectionFactory.create(
-                    workflowNodeName, parameters, extensions, componentDefinition))
+                    workflowId, workflowNodeName, parameters, extensions, componentDefinition))
                 .orElse(List.of()))
             .orElse(List.of());
     }

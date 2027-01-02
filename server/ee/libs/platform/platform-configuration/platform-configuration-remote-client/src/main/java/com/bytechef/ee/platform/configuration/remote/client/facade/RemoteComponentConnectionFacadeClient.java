@@ -18,6 +18,7 @@ import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -59,15 +60,17 @@ public class RemoteComponentConnectionFacadeClient implements ComponentConnectio
     }
 
     @Override
-    public List<ComponentConnection> getComponentConnections(WorkflowTask workflowTask) {
+    public List<ComponentConnection> getComponentConnections(@Nullable String workflowId, WorkflowTask workflowTask) {
         return platformConfigurationProtoMapper.toComponentConnections(
-            getStub().getWorkflowTaskComponentConnections(toWorkflowNodeRequest(workflowTask.toMap())));
+            getStub().getWorkflowTaskComponentConnections(toWorkflowNodeRequest(workflowId, workflowTask.toMap())));
     }
 
     @Override
-    public List<ComponentConnection> getComponentConnections(WorkflowTrigger workflowTrigger) {
+    public List<ComponentConnection>
+        getComponentConnections(@Nullable String workflowId, WorkflowTrigger workflowTrigger) {
         return platformConfigurationProtoMapper.toComponentConnections(
-            getStub().getWorkflowTriggerComponentConnections(toWorkflowNodeRequest(workflowTrigger.toMap())));
+            getStub()
+                .getWorkflowTriggerComponentConnections(toWorkflowNodeRequest(workflowId, workflowTrigger.toMap())));
     }
 
     @Override
@@ -79,9 +82,14 @@ public class RemoteComponentConnectionFacadeClient implements ComponentConnectio
         return ComponentConnectionFacadeRemoteServiceGrpc.newBlockingStub(grpcChannels.getChannel(CONFIGURATION_APP));
     }
 
-    private WorkflowNodeRequest toWorkflowNodeRequest(Map<String, ?> node) {
-        return WorkflowNodeRequest.newBuilder()
-            .setNode(platformConfigurationProtoMapper.toBytes(node))
-            .build();
+    private WorkflowNodeRequest toWorkflowNodeRequest(@Nullable String workflowId, Map<String, ?> node) {
+        WorkflowNodeRequest.Builder builder = WorkflowNodeRequest.newBuilder()
+            .setNode(platformConfigurationProtoMapper.toBytes(node));
+
+        if (workflowId != null) {
+            builder.setWorkflowId(workflowId);
+        }
+
+        return builder.build();
     }
 }

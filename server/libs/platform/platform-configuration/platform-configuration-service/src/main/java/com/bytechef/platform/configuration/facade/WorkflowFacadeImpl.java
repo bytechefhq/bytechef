@@ -129,6 +129,7 @@ public class WorkflowFacadeImpl implements WorkflowFacade {
 
         for (WorkflowTask workflowTask : allTasks) {
             List<ComponentConnection> componentConnections = componentConnectionFacade.getComponentConnections(
+                workflow.getId(),
                 CollectionUtils.getFirst(
                     allTasks, curWorkflowTask -> Objects.equals(curWorkflowTask.getName(), workflowTask.getName())));
 
@@ -153,6 +154,7 @@ public class WorkflowFacadeImpl implements WorkflowFacade {
                 new WorkflowTriggerDTO(
                     workflowTriggerModel,
                     componentConnectionFacade.getComponentConnections(
+                        workflow.getId(),
                         CollectionUtils.getFirst(
                             workflowTriggers,
                             curWorkflowTrigger -> Objects.equals(

@@ -20,10 +20,16 @@ import com.bytechef.file.storage.filesystem.service.FilesystemFileStorageService
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
+import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
+import com.bytechef.platform.ai.skill.domain.WorkflowAiSkillVersion;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionDownload;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionSelector;
 import com.bytechef.platform.ai.skill.file.storage.AiSkillFileStorage;
 import com.bytechef.platform.ai.skill.file.storage.AiSkillFileStorageImpl;
 import com.bytechef.platform.ai.skill.repository.AiSkillRepository;
+import com.bytechef.platform.ai.skill.repository.AiSkillVersionRepository;
+import com.bytechef.platform.ai.skill.repository.WorkflowAiSkillVersionRepository;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -75,7 +81,13 @@ class RemoteAiSkillFacadeClientIntTest {
     private AiSkillRepository aiSkillRepository;
 
     @Autowired
+    private AiSkillVersionRepository aiSkillVersionRepository;
+
+    @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private WorkflowAiSkillVersionRepository workflowAiSkillVersionRepository;
 
     private ManagedChannel managedChannel;
     private RemoteAiSkillFacadeClient remoteAiSkillFacadeClient;
@@ -106,6 +118,7 @@ class RemoteAiSkillFacadeClientIntTest {
         managedChannel.shutdownNow();
         server.shutdownNow();
 
+        workflowAiSkillVersionRepository.deleteAll();
         aiSkillRepository.deleteAll();
     }
 
@@ -178,6 +191,43 @@ class RemoteAiSkillFacadeClientIntTest {
     }
 
     @Test
+    void testUpdateWithSeveralFilesCreatesOneVersion() {
+        AiSkill aiSkill = remoteAiSkillFacadeClient.createAiSkillFromInstructions(
+            "before", "Old", "Do things.", null);
+
+        long id = aiSkill.getId();
+
+        AiSkill updatedAiSkill = remoteAiSkillFacadeClient.updateAiSkill(
+            id, "after", null, Map.of("a.txt", "A", "b.txt", "B"));
+
+        assertThat(updatedAiSkill.getName()).isEqualTo("after");
+        assertThat(updatedAiSkill.getDescription()).isNull();
+        assertThat(remoteAiSkillFacadeClient.getAiSkillFilePaths(id))
+            .containsExactlyInAnyOrder("SKILL.md", "a.txt", "b.txt");
+        assertThat(aiSkillVersionRepository.findAllByAiSkillIdOrderByVersionDesc(id))
+            .extracting(AiSkillVersion::getVersion)
+            .containsExactly(2, 1);
+    }
+
+    @Test
+    void testUpdateWithoutANameKeepsTheName() {
+        AiSkill aiSkill = remoteAiSkillFacadeClient.createAiSkillFromInstructions(
+            "kept", "First", "Do things.", null);
+
+        long id = aiSkill.getId();
+
+        AiSkill updatedAiSkill = remoteAiSkillFacadeClient.updateAiSkill(id, null, null, Map.of("a.txt", "A"));
+
+        assertThat(updatedAiSkill.getName()).isEqualTo("kept");
+        assertThat(updatedAiSkill.getDescription()).isEqualTo("First");
+
+        updatedAiSkill = remoteAiSkillFacadeClient.updateAiSkill(id, null, "Second", Map.of());
+
+        assertThat(updatedAiSkill.getName()).isEqualTo("kept");
+        assertThat(updatedAiSkill.getDescription()).isEqualTo("Second");
+    }
+
+    @Test
     void testDownloadsReturnTheArchive() throws IOException {
         AiSkill aiSkill = remoteAiSkillFacadeClient.createAiSkillFromInstructions(
             "downloadable", null, "Download me.", null);
@@ -189,6 +239,79 @@ class RemoteAiSkillFacadeClientIntTest {
             .getName()).isEqualTo("downloadable");
         assertThat(aiSkillDownload.bytes()).isEqualTo(remoteAiSkillFacadeClient.getAiSkillDownload(aiSkill.getId()));
         assertThat(aiSkillDownload.bytes()).startsWith((byte) 'P', (byte) 'K');
+    }
+
+    @Test
+    void testARecordedVersionIsReturned() {
+        AiSkill aiSkill = remoteAiSkillFacadeClient.createAiSkillFromInstructions(
+            "recorded", null, "Record me.", null);
+
+        long id = aiSkill.getId();
+
+        remoteAiSkillFacadeClient.updateAiSkill(id, "renamed", "Second");
+
+        AiSkillVersion firstAiSkillVersion = aiSkillVersionRepository.findByAiSkillIdAndVersion(id, 1)
+            .orElseThrow();
+
+        WorkflowAiSkillVersion workflowAiSkillVersion = new WorkflowAiSkillVersion();
+
+        workflowAiSkillVersion.setWorkflowId("workflow");
+        workflowAiSkillVersion.setAiSkillId(id);
+        workflowAiSkillVersion.setAiSkillVersionId(firstAiSkillVersion.getId());
+
+        workflowAiSkillVersionRepository.save(workflowAiSkillVersion);
+
+        AiSkillVersionDownload recordedDownload = remoteAiSkillFacadeClient.getAiSkillVersionDownload(
+            id, new AiSkillVersionSelector("workflow", null, null));
+
+        assertThat(recordedDownload.name()).isEqualTo("recorded");
+        assertThat(recordedDownload.description()).isNull();
+        assertThat(recordedDownload.version()).isEqualTo(1);
+        assertThat(recordedDownload.bytes()).startsWith((byte) 'P', (byte) 'K');
+
+        AiSkillVersionDownload recordedDownloadOfAJob = remoteAiSkillFacadeClient.getAiSkillVersionDownload(
+            id, new AiSkillVersionSelector("workflow", 5L, null));
+
+        assertThat(recordedDownloadOfAJob.version()).isEqualTo(1);
+
+        AiSkillVersionDownload editorRunDownload = remoteAiSkillFacadeClient.getAiSkillVersionDownload(
+            id, new AiSkillVersionSelector(null, null, null));
+
+        assertThat(editorRunDownload.version()).isEqualTo(2);
+
+        AiSkillVersionDownload pinnedDownload = remoteAiSkillFacadeClient.getAiSkillVersionDownload(
+            id, new AiSkillVersionSelector("workflow", null, 2));
+
+        assertThat(pinnedDownload.name()).isEqualTo("renamed");
+        assertThat(pinnedDownload.description()).isEqualTo("Second");
+        assertThat(pinnedDownload.version()).isEqualTo(2);
+    }
+
+    @Test
+    void testAMissingVersionIsRejectedAsAnIllegalArgument() {
+        AiSkill aiSkill = remoteAiSkillFacadeClient.createAiSkillFromInstructions("missing", null, "Miss.", null);
+
+        long id = aiSkill.getId();
+
+        assertThatThrownBy(
+            () -> remoteAiSkillFacadeClient.getAiSkillVersionDownload(
+                id, new AiSkillVersionSelector(null, null, 9)))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Version 9 of AiSkill with id: " + id + " not found");
+    }
+
+    @Test
+    void testAnUnknownWorkflowOfAJobIsRejectedAsAnIllegalState() {
+        AiSkill aiSkill = remoteAiSkillFacadeClient.createAiSkillFromInstructions("jobless", null, "Run.", null);
+
+        long id = aiSkill.getId();
+
+        assertThatThrownBy(
+            () -> remoteAiSkillFacadeClient.getAiSkillVersionDownload(
+                id, new AiSkillVersionSelector(null, 5L, null)))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage(
+                        "Cannot determine the workflow of job 5, so the version of skill " + id + " is unknown");
     }
 
     @Test

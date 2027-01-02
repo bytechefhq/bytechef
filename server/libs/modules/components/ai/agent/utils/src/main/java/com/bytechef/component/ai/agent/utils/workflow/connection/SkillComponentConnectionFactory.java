@@ -22,6 +22,8 @@ import static com.bytechef.platform.ai.skill.SkillArchiveConstants.MAX_ZIP_ENTRY
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.ai.agent.utils.util.AiAgentUtilsUtils;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionDownload;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionSelector;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.ConnectionDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
@@ -44,6 +46,7 @@ import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -82,13 +85,16 @@ public class SkillComponentConnectionFactory implements ClusterElementConnection
     }
 
     @Override
-    public List<ComponentConnection> create(String workflowNodeName, Map<String, ?> parameters) {
+    public List<ComponentConnection> create(
+        @Nullable String workflowId, String workflowNodeName, Map<String, ?> parameters) {
+
         List<Long> skillIds = MapUtils.getList(parameters, SKILLS, Long.class, List.of());
 
         if (skillIds.isEmpty()) {
             return List.of();
         }
 
+        AiSkillVersionSelector aiSkillVersionSelector = new AiSkillVersionSelector(workflowId, null, null);
         Set<String> uniqueComponentNames = new LinkedHashSet<>();
 
         for (Long skillId : skillIds) {
@@ -97,9 +103,10 @@ public class SkillComponentConnectionFactory implements ClusterElementConnection
             }
 
             try {
-                byte[] zipBytes = aiSkillFacade.getAiSkillDownload(skillId);
+                AiSkillVersionDownload aiSkillVersionDownload = aiSkillFacade.getAiSkillVersionDownload(
+                    skillId, aiSkillVersionSelector);
 
-                uniqueComponentNames.addAll(getComponentNames(zipBytes));
+                uniqueComponentNames.addAll(getComponentNames(aiSkillVersionDownload.bytes()));
             } catch (RuntimeException runtimeException) {
                 log.warn("Failed to analyze scripts for skill {}: {}", skillId, runtimeException.getMessage());
             }

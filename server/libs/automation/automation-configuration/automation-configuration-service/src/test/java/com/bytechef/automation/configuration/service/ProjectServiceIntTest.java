@@ -485,7 +485,7 @@ public class ProjectServiceIntTest {
 
         RecordingListenerConfiguration.PUBLISHED_PROJECT_IDS.clear();
 
-        projectService.publishProject(projectId, "first release", false);
+        projectService.publishProject(projectId, "first release", false, true);
 
         assertThat(RecordingListenerConfiguration.PUBLISHED_PROJECT_IDS).containsExactly(projectId);
     }

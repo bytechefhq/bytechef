@@ -193,7 +193,7 @@ class ProjectCodeWorkflowFacadeSourceTest {
         verify(codeWorkflowContainerFacade, never()).create(any(), any(), any(), any(), any(), any());
         verify(codeWorkflowContainerFacade, never()).create(any(), any(), any(), any(), any(), any(), any());
         verify(projectCodeWorkflowService, never()).create(any(), any());
-        verify(projectService, never()).publishProject(anyLong(), any(), anyBoolean());
+        verify(projectService, never()).publishProject(anyLong(), any(), anyBoolean(), anyBoolean());
     }
 
     @Test

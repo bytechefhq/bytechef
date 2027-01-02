@@ -991,7 +991,7 @@ class IntegrationInstanceConfigurationFacadeIntTest {
 
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTrigger.class)))
             .thenReturn(List.of(componentConnection));
         when(componentConnectionFacade.getComponentConnection(anyString(), anyString(), anyString()))
             .thenReturn(componentConnection);
@@ -1473,7 +1473,7 @@ class IntegrationInstanceConfigurationFacadeIntTest {
             .thenReturn(new Workflow(workflowId, definition, Workflow.Format.JSON));
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(List.of(new ComponentConnection("slack", 1, "postToSlack", "slack", true)));
 
         integrationInstanceConfigurationFacade.enableIntegrationInstanceConfigurationWorkflow(
@@ -1510,7 +1510,7 @@ class IntegrationInstanceConfigurationFacadeIntTest {
             .thenReturn(new Workflow(workflowId, definition, Workflow.Format.JSON));
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(
                 List.of(
                     new ComponentConnection("airtable", 1, "dataStream_1", "source_1", true),
@@ -2490,7 +2490,7 @@ class IntegrationInstanceConfigurationFacadeIntTest {
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(
-            argThat((WorkflowTrigger workflowTrigger) -> workflowTrigger != null &&
+            any(), argThat((WorkflowTrigger workflowTrigger) -> workflowTrigger != null &&
                 Objects.equals(workflowTrigger.getName(), "slack_trigger_1"))))
                     .thenReturn(List.of(new ComponentConnection("slack", 1, "slack_trigger_1", "slack", true)));
 
@@ -2793,7 +2793,7 @@ class IntegrationInstanceConfigurationFacadeIntTest {
 
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTrigger.class)))
             .thenReturn(List.of(scheduleComponentConnection));
         when(componentConnectionFacade.getComponentConnection(anyString(), eq("trigger_1"), eq("schedule")))
             .thenReturn(scheduleComponentConnection);
@@ -2837,6 +2837,77 @@ class IntegrationInstanceConfigurationFacadeIntTest {
                 IntegrationInstanceConfigurationWorkflowConnection::getConnectionId,
                 IntegrationInstanceConfigurationWorkflowConnection::getWorkflowNodeName)
             .containsExactly(tuple(1001L, "trigger_1"));
+    }
+
+    @Test
+    void testChangeConnectedUserVersionLooksUpTheConnectionsWithTheTargetWorkflowId() {
+        ChangeVersionFixture changeVersionFixture = createChangeVersionFixture(1, true);
+
+        String targetWorkflowId = changeVersionFixture.otherWorkflowId();
+        String definition = CRON_WORKFLOW_DEFINITION.replace(
+            "\"tasks\": []", "\"tasks\": [{\"name\": \"aiAgent_1\", \"type\": \"aiAgent/v1/chat\"}]");
+
+        when(workflowService.getWorkflow(targetWorkflowId))
+            .thenReturn(new Workflow(targetWorkflowId, definition, Workflow.Format.JSON));
+
+        IntegrationInstanceConfigurationWorkflow sourceConfigurationWorkflow =
+            integrationInstanceConfigurationWorkflowService.getIntegrationInstanceConfigurationWorkflows(
+                changeVersionFixture.sourceConfigurationId())
+                .getFirst();
+
+        sourceConfigurationWorkflow.setConnections(
+            List.of(
+                new IntegrationInstanceConfigurationWorkflowConnection(1001L, "schedule", "trigger_1"),
+                new IntegrationInstanceConfigurationWorkflowConnection(1002L, "slack", "aiAgent_1")));
+
+        integrationInstanceConfigurationWorkflowService.update(sourceConfigurationWorkflow);
+
+        ComponentConnection scheduleComponentConnection = new ComponentConnection(
+            "schedule", 1, "trigger_1", "schedule", false);
+        ComponentConnection slackComponentConnection = new ComponentConnection(
+            "slack", 1, "aiAgent_1", "slack", false);
+
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
+        when(componentConnectionFacade.getComponentConnections(eq(targetWorkflowId), any(WorkflowTrigger.class)))
+            .thenReturn(List.of(scheduleComponentConnection));
+        when(componentConnectionFacade.getComponentConnections(eq(targetWorkflowId), any(WorkflowTask.class)))
+            .thenReturn(List.of(slackComponentConnection));
+        when(componentConnectionFacade.getComponentConnection(anyString(), eq("trigger_1"), eq("schedule")))
+            .thenReturn(scheduleComponentConnection);
+        when(componentConnectionFacade.getComponentConnection(anyString(), eq("aiAgent_1"), eq("slack")))
+            .thenReturn(slackComponentConnection);
+
+        Connection scheduleConnection = new Connection();
+
+        scheduleConnection.setComponentName("schedule");
+
+        Connection slackConnection = new Connection();
+
+        slackConnection.setComponentName("slack");
+
+        when(connectionService.getConnection(1001L)).thenReturn(scheduleConnection);
+        when(connectionService.getConnection(1002L)).thenReturn(slackConnection);
+        when(connectionService.fetchConnection(1001L)).thenReturn(Optional.of(scheduleConnection));
+        when(connectionService.fetchConnection(1002L)).thenReturn(Optional.of(slackConnection));
+
+        authenticate(admin());
+
+        integrationInstanceConfigurationFacade.changeConnectedUserVersion(
+            changeVersionFixture.sourceConfigurationId(), CONNECTED_USER_ID, 2, null);
+
+        IntegrationInstanceConfiguration copyConfiguration = getCopyConfiguration(
+            changeVersionFixture.integrationId(), List.of(changeVersionFixture.sourceConfigurationId()));
+
+        IntegrationInstanceConfigurationWorkflow copyConfigurationWorkflow =
+            integrationInstanceConfigurationWorkflowService.getIntegrationInstanceConfigurationWorkflow(
+                copyConfiguration.getId(), targetWorkflowId);
+
+        assertThat(copyConfigurationWorkflow.getConnections())
+            .extracting(
+                IntegrationInstanceConfigurationWorkflowConnection::getConnectionId,
+                IntegrationInstanceConfigurationWorkflowConnection::getWorkflowNodeName)
+            .containsExactlyInAnyOrder(tuple(1001L, "trigger_1"), tuple(1002L, "aiAgent_1"));
     }
 
     @Test
@@ -3514,7 +3585,7 @@ class IntegrationInstanceConfigurationFacadeIntTest {
                     Workflow.Format.JSON));
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(List.of(new ComponentConnection("slack", 1, "postToSlack", "slack", true)));
     }
 

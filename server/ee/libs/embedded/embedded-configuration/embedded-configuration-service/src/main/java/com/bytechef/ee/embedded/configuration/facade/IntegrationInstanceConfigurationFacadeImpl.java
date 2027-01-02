@@ -1029,12 +1029,12 @@ public class IntegrationInstanceConfigurationFacadeImpl implements IntegrationIn
             WorkflowTrigger.of(workflow)
                 .stream()
                 .flatMap(workflowTrigger -> CollectionUtils.stream(
-                    componentConnectionFacade.getComponentConnections(workflowTrigger)))
+                    componentConnectionFacade.getComponentConnections(workflow.getId(), workflowTrigger)))
                 .toList(),
             workflow.getTasks(true)
                 .stream()
                 .flatMap(workflowTask -> CollectionUtils.stream(
-                    componentConnectionFacade.getComponentConnections(workflowTask)))
+                    componentConnectionFacade.getComponentConnections(workflow.getId(), workflowTask)))
                 .toList());
 
         return sourceConnections.stream()

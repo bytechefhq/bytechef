@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -39,6 +40,7 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -77,6 +79,7 @@ import com.bytechef.ee.embedded.configuration.service.AutomationProjectService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserConnectionService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
+import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectWorkflowService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationService;
 import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
@@ -103,6 +106,7 @@ import com.bytechef.platform.configuration.facade.WorkflowTestConfigurationFacad
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
+import com.bytechef.platform.configuration.workflow.WorkflowPublishListener;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.connection.facade.ConnectionFacade;
@@ -234,6 +238,12 @@ class ConnectedUserProjectFacadeIntTest {
          "tasks":[{"name":"postMessage1","type":"slack/v1/postMessage","parameters":{}}]}
         """;
 
+    private static final String SLACK_TRIGGER_WORKFLOW_DEFINITION = """
+        {"label":"On message","description":"Runs on a new message",
+         "triggers":[{"label":"New message","name":"trigger_1","type":"slack/v1/newMessage","parameters":{}}],
+         "tasks":[]}
+        """;
+
     private static final String SLACK_WORKFLOW_WITH_CHANNEL_INPUT_DEFINITION = """
         {"label":"Post","inputs":[{"name":"channel","label":"Channel","type":"string","required":true}],
          "triggers":[],"tasks":[{"name":"postMessage1","type":"slack/v1/postMessage","parameters":{}}]}
@@ -279,6 +289,9 @@ class ConnectedUserProjectFacadeIntTest {
     @Autowired
     private ConnectedUserProjectWorkflowRepository connectedUserProjectWorkflowRepository;
 
+    @Autowired
+    private ConnectedUserProjectWorkflowService connectedUserProjectWorkflowService;
+
     @MockitoSpyBean
     private ConnectedUserService connectedUserService;
 
@@ -317,6 +330,12 @@ class ConnectedUserProjectFacadeIntTest {
 
     @Autowired
     private ProjectWorkflowService projectWorkflowService;
+
+    @Autowired
+    private TriggerLifecycleFacade triggerLifecycleFacade;
+
+    @MockitoBean
+    private WorkflowPublishListener workflowPublishListener;
 
     @Autowired
     private WorkflowService workflowService;
@@ -1324,6 +1343,111 @@ class ConnectedUserProjectFacadeIntTest {
     }
 
     @Test
+    void testDeleteProjectWorkflowReleasesAllItsVersionsAtOnce() {
+        String workflowUuid = createPublishedCopy(externalUserId, SLACK_WORKFLOW_DEFINITION);
+
+        createPublishedCopy(externalUserId, SLACK_WORKFLOW_DEFINITION);
+
+        List<String> workflowIds = projectWorkflowService
+            .getProjectWorkflows(getCopyProjectId(externalUserId), workflowUuid)
+            .stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+
+        assertThat(workflowIds).hasSizeGreaterThan(1);
+
+        connectedUserProjectFacade.deleteProjectWorkflow(externalUserId, workflowUuid, Environment.PRODUCTION);
+
+        verify(workflowPublishListener).onPublishedWorkflowsDelete(workflowIds);
+    }
+
+    @Test
+    void testDeleteConnectedUserProjectsReleasesAllWorkflowsAtOnce() {
+        createPublishedCopy(externalUserId, SLACK_WORKFLOW_DEFINITION);
+        createPublishedCopy(externalUserId, SLACK_WORKFLOW_DEFINITION);
+
+        List<String> workflowIds = projectWorkflowService.getProjectWorkflows(getCopyProjectId(externalUserId))
+            .stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+
+        ConnectedUser connectedUser = connectedUserService.getConnectedUser(externalUserId, Environment.PRODUCTION);
+        List<List<String>> releasedWorkflowIds = new ArrayList<>();
+
+        doAnswer(invocation -> releasedWorkflowIds.add(invocation.getArgument(0)))
+            .when(workflowPublishListener)
+            .onPublishedWorkflowsDelete(anyList());
+
+        connectedUserProjectFacade.deleteConnectedUserProjects(connectedUser.getId());
+
+        assertThat(releasedWorkflowIds)
+            .first()
+            .isEqualTo(workflowIds);
+    }
+
+    @Test
+    void testDeleteConnectedUserProjectsDisablesEverythingBeforeTheFirstRelease() {
+        long automationProjectId = createAutomationProject("Delete Everything");
+
+        String automationUuid = addAutomation(automationProjectId, SLACK_TRIGGER_WORKFLOW_DEFINITION);
+
+        publishAndPinProject(automationProjectId);
+
+        ConnectedUserProjectWorkflow reference = connectedUserWorkflowReferenceFacade.getOrCreateReference(
+            externalUserId, automationUuid, Environment.PRODUCTION);
+
+        connectedUserProjectFacade.enableProjectWorkflow(externalUserId, automationUuid, true, null);
+
+        for (int index = 0; index < 2; index++) {
+            String workflowUuid = createPublishedCopy(externalUserId, SLACK_TRIGGER_WORKFLOW_DEFINITION);
+
+            connectedUserProjectFacade.enableProjectWorkflow(externalUserId, workflowUuid, true, null);
+        }
+
+        long projectId = getCopyProjectId(externalUserId);
+        long projectDeploymentId = getCopyProjectDeploymentId(externalUserId);
+
+        List<String> workflowIds = projectWorkflowService.getProjectWorkflows(projectId)
+            .stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+
+        ConnectedUser connectedUser = connectedUserService.getConnectedUser(externalUserId, Environment.PRODUCTION);
+        List<String> events = recordDisablesAndReleases();
+
+        connectedUserProjectFacade.deleteConnectedUserProjects(connectedUser.getId());
+
+        assertThat(events)
+            .startsWith("disable", "disable", "disable", "release")
+            .filteredOn("disable"::equals)
+            .hasSize(3);
+
+        verify(workflowPublishListener).onPublishedWorkflowsDelete(workflowIds);
+
+        assertThat(connectedUserProjectWorkflowRepository.findById(reference.getId())).isEmpty();
+        assertThat(projectDeploymentService.fetchProjectDeployment(reference.getProjectDeploymentId())).isEmpty();
+        assertThat(projectDeploymentService.fetchProjectDeployment(projectDeploymentId)).isEmpty();
+        assertThat(projectWorkflowService.getProjectWorkflows(projectId)).isEmpty();
+        assertThat(connectedUserProjectWorkflowService.getAllConnectedUserProjectWorkflows(connectedUser.getId()))
+            .isEmpty();
+        assertThat(workflowIds)
+            .allSatisfy(workflowId -> assertThat(workflowService.fetchWorkflow(workflowId)).isEmpty());
+    }
+
+    @Test
+    void testDeleteProjectWorkflowDisablesBeforeItReleases() {
+        String workflowUuid = createPublishedCopy(externalUserId, SLACK_TRIGGER_WORKFLOW_DEFINITION);
+
+        connectedUserProjectFacade.enableProjectWorkflow(externalUserId, workflowUuid, true, null);
+
+        List<String> events = recordDisablesAndReleases();
+
+        connectedUserProjectFacade.deleteProjectWorkflow(externalUserId, workflowUuid, Environment.PRODUCTION);
+
+        assertThat(events).containsExactly("disable", "release");
+    }
+
+    @Test
     void testCopyWorkflowTemplateCopiesATemplateTheConnectedUserIsPermittedToSee() {
         long automationProjectId = createAutomationProject("Visible Template");
 
@@ -1526,6 +1650,8 @@ class ConnectedUserProjectFacadeIntTest {
 
         connectedUserProjectFacade.publishProjectWorkflow(externalUserId, workflowUuid, "published", null);
 
+        verify(workflowPublishListener).onBeforeWorkflowsPublish(List.of(workflowId), false);
+
         ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowService
             .getProjectDeploymentWorkflow(
                 getCopyProjectDeploymentId(externalUserId), getPublishedCopyWorkflowId(externalUserId, workflowUuid));
@@ -1578,12 +1704,28 @@ class ConnectedUserProjectFacadeIntTest {
         return workflowUuid;
     }
 
-    private long getCopyProjectDeploymentId(String copyExternalUserId) {
-        long projectId = connectedUserProjectWorkflowManager
+    private List<String> recordDisablesAndReleases() {
+        List<String> events = new ArrayList<>();
+
+        doAnswer(invocation -> events.add("disable"))
+            .when(triggerLifecycleFacade)
+            .executeTriggerDisable(any(), any(), any(), any(), any());
+        doAnswer(invocation -> events.add("release"))
+            .when(workflowPublishListener)
+            .onPublishedWorkflowsDelete(anyList());
+
+        return events;
+    }
+
+    private long getCopyProjectId(String copyExternalUserId) {
+        return connectedUserProjectWorkflowManager
             .getOrCreateConnectedUserProject(copyExternalUserId, Environment.PRODUCTION)
             .getProjectId();
+    }
 
-        return projectDeploymentService.getProjectDeploymentId(projectId, Environment.PRODUCTION);
+    private long getCopyProjectDeploymentId(String copyExternalUserId) {
+        return projectDeploymentService.getProjectDeploymentId(
+            getCopyProjectId(copyExternalUserId), Environment.PRODUCTION);
     }
 
     private String getPublishedCopyWorkflowId(String copyExternalUserId, String workflowUuid) {
@@ -1614,7 +1756,8 @@ class ConnectedUserProjectFacadeIntTest {
             .getConnections(anyLong(), eq("slack"), eq(List.of()));
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class))).thenReturn(List.of(slot));
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
+            .thenReturn(List.of(slot));
         when(componentConnectionFacade.getComponentConnection(anyString(), eq("postMessage1"), eq("slack")))
             .thenReturn(slot);
         when(connectionService.getConnection(connectionId)).thenReturn(connection);
@@ -2777,7 +2920,7 @@ class ConnectedUserProjectFacadeIntTest {
                 .thenReturn(new ComponentDefinition("slack"));
             doCallRealMethod().when(componentConnectionFacade)
                 .getRequiredComponentConnections(any());
-            when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+            when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
                 .thenReturn(List.of(slot));
             when(componentConnectionFacade.getComponentConnection(anyString(), eq("postMessage1"), eq("slack")))
                 .thenReturn(slot);

@@ -31,6 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class AiSkillServiceImpl implements AiSkillService {
 
+    private static final String DELETED_NAME_PREFIX = "deleted:";
+
     private final AiSkillRepository aiSkillRepository;
 
     AiSkillServiceImpl(AiSkillRepository aiSkillRepository) {
@@ -49,29 +51,36 @@ class AiSkillServiceImpl implements AiSkillService {
     }
 
     @Override
-    public void deleteAiSkill(long id) {
-        aiSkillRepository.deleteById(id);
-    }
-
-    @Override
     @Transactional(readOnly = true)
     public AiSkill getAiSkill(long id) {
         return aiSkillRepository.findById(id)
+            .filter(aiSkill -> !aiSkill.isDeleted())
             .orElseThrow(() -> new IllegalArgumentException("AiSkill not found with id: " + id));
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<AiSkill> getAiSkills() {
-        return aiSkillRepository.findAll();
+        return aiSkillRepository.findAllByDeletedFalse();
     }
 
     @Override
-    public AiSkill updateAiSkill(long id, String name, @Nullable String description) {
+    public void markAiSkillDeleted(long id) {
+        AiSkill existingAiSkill = getAiSkill(id);
+
+        existingAiSkill.setDeleted(true);
+        existingAiSkill.setName(DELETED_NAME_PREFIX + id);
+
+        aiSkillRepository.save(existingAiSkill);
+    }
+
+    @Override
+    public AiSkill updateAiSkill(long id, String name, @Nullable String description, FileEntry skillFile) {
         AiSkill existingAiSkill = getAiSkill(id);
 
         existingAiSkill.setName(name);
         existingAiSkill.setDescription(description);
+        existingAiSkill.setSkillFile(skillFile);
 
         return aiSkillRepository.save(existingAiSkill);
     }
@@ -81,15 +90,6 @@ class AiSkillServiceImpl implements AiSkillService {
         AiSkill existingAiSkill = getAiSkill(id);
 
         existingAiSkill.setTagIds(tagIds);
-
-        return aiSkillRepository.save(existingAiSkill);
-    }
-
-    @Override
-    public AiSkill updateAiSkillFile(long id, FileEntry fileEntry) {
-        AiSkill existingAiSkill = getAiSkill(id);
-
-        existingAiSkill.setSkillFile(fileEntry);
 
         return aiSkillRepository.save(existingAiSkill);
     }

@@ -68,7 +68,8 @@ public interface ProjectService {
 
     List<Long> getWorkspaceProjectIds(long workspaceId, Set<ProjectOwner> excludedProjectOwners);
 
-    int publishProject(long id, @Nullable String description, boolean syncWithGit);
+    int publishProject(
+        long id, @Nullable String description, boolean syncWithGit, boolean failOnMissingReference);
 
     void removeProjectVersion(long id, int projectVersion);
 

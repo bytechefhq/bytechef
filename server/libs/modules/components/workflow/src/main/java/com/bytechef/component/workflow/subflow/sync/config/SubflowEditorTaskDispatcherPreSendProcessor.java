@@ -56,6 +56,7 @@ class SubflowEditorTaskDispatcherPreSendProcessor implements TaskDispatcherPreSe
         }
 
         taskExecution.putMetadata(MetadataConstants.EDITOR_ENVIRONMENT, true);
+        taskExecution.putMetadata(MetadataConstants.WORKFLOW_ID, job.getWorkflowId());
 
         return taskExecution;
     }

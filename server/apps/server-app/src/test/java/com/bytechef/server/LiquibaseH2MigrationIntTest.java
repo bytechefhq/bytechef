@@ -217,6 +217,45 @@ class LiquibaseH2MigrationIntTest {
     }
 
     @Test
+    void testWorkflowsPublishedInAnOldReleaseUseVersionOneOfTheirSkills() throws Exception {
+        String definition = """
+            {
+                "triggers": [{"name": "trigger_1", "type": "manual/v1/manual"}],
+                "tasks": [{
+                    "name": "aiAgent_1",
+                    "type": "aiAgent/v1/chat",
+                    "clusterElements": {"tools": [{
+                        "name": "skillsTool_1",
+                        "type": "aiAgentUtils/v1/skillsTool",
+                        "parameters": {"skills": [12]}
+                    }]}
+                }]
+            }
+            """;
+
+        updateBefore("20250831195810");
+
+        insertPublishedWorkflow("project", definition);
+
+        updateBefore("20240604183160");
+
+        insertPublishedWorkflow("integration", definition);
+
+        updateBefore("20261230000001-1");
+
+        insertRow("ai_skill", Map.of("id", 12, "name", "skill"));
+
+        liquibase.update(CONTEXTS, LABEL_EXPRESSION);
+
+        assertThat(
+            jdbcTemplate.queryForList(
+                "SELECT workflow_id || ':' || version FROM workflow_ai_skill_version JOIN ai_skill_version " +
+                    "ON ai_skill_version.id = ai_skill_version_id",
+                String.class))
+                    .containsExactlyInAnyOrder("project-workflow:1", "integration-workflow:1");
+    }
+
+    @Test
     void testAiHubDisabledToolsStayUniqueWithoutAToolOrAThread() throws Exception {
         liquibase.update(CONTEXTS, LABEL_EXPRESSION);
 
@@ -226,6 +265,15 @@ class LiquibaseH2MigrationIntTest {
 
         assertThatThrownBy(() -> insertRow("ai_hub_disabled_tool", disabledTool))
             .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private void insertPublishedWorkflow(String owner, String definition) throws SQLException {
+        String workflowId = owner + "-workflow";
+
+        insertRow("workflow", Map.of("id", workflowId, "definition", definition, "format", 0));
+        insertRow(owner, Map.of("id", 1));
+        insertRow(owner + "_version", Map.of(owner + "_id", 1, "version", 1, "status", 1));
+        insertRow(owner + "_workflow", Map.of(owner + "_id", 1, owner + "_version", 1, "workflow_id", workflowId));
     }
 
     private void insertRow(String tableName, Map<String, Object> values) throws SQLException {

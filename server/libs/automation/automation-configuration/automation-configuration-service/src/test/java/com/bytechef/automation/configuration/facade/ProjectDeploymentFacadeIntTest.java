@@ -426,9 +426,9 @@ public class ProjectDeploymentFacadeIntTest {
 
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenAnswer(invocation -> {
-                WorkflowTask workflowTask = invocation.getArgument(0);
+                WorkflowTask workflowTask = invocation.getArgument(1);
 
                 String workflowTaskName = workflowTask.getName();
 
@@ -488,9 +488,9 @@ public class ProjectDeploymentFacadeIntTest {
             projectDTO.id(), 1)
             .getFirst();
 
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenAnswer(invocation -> {
-                WorkflowTask workflowTask = invocation.getArgument(0);
+                WorkflowTask workflowTask = invocation.getArgument(1);
 
                 return List.of(new ComponentConnection("oracle", 1, workflowTask.getName(), "oracle", true));
             });
@@ -1026,7 +1026,7 @@ public class ProjectDeploymentFacadeIntTest {
 
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTrigger.class)))
             .thenReturn(List.of(componentConnection));
         when(componentConnectionFacade.getComponentConnection(anyString(), anyString(), anyString()))
             .thenReturn(componentConnection);
@@ -1500,7 +1500,7 @@ public class ProjectDeploymentFacadeIntTest {
             "anthropic", 1, "aiAgent_1", "anthropic_1", true);
         ComponentConnection toolComponentConnection = new ComponentConnection("slack", 1, "aiAgent_1", "slack_1", true);
 
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(List.of(modelComponentConnection, toolComponentConnection));
         when(componentConnectionFacade.getComponentConnection(anyString(), eq("aiAgent_1"), eq("anthropic_1")))
             .thenReturn(modelComponentConnection);
@@ -2481,7 +2481,7 @@ public class ProjectDeploymentFacadeIntTest {
         stubConnection(1211L, "schedule", Environment.DEVELOPMENT, workspace.getId());
         stubConnection(1212L, "httpClient", Environment.DEVELOPMENT, workspace.getId());
 
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTrigger.class)))
             .thenReturn(List.of(requiredComponentConnection, optionalComponentConnection));
         when(componentConnectionFacade.getComponentConnection(anyString(), eq("trigger_1"), eq("connection")))
             .thenReturn(requiredComponentConnection);
@@ -2541,7 +2541,7 @@ public class ProjectDeploymentFacadeIntTest {
     }
 
     private void stubOptionalScheduleConnection() {
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTrigger.class)))
             .thenReturn(List.of(new ComponentConnection("schedule", 1, "trigger_1", "connection", false)));
     }
 
@@ -2563,7 +2563,7 @@ public class ProjectDeploymentFacadeIntTest {
 
         stubScheduleConnection(connectionId, connectionEnvironment, connectionWorkspaceId);
 
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTrigger.class)))
             .thenReturn(List.of(new ComponentConnection("schedule", 1, "trigger_1", "connection", true)));
 
         ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
@@ -2768,7 +2768,7 @@ public class ProjectDeploymentFacadeIntTest {
 
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTrigger.class)))
             .thenReturn(List.of(componentConnection));
         when(componentConnectionFacade.getComponentConnection(anyString(), anyString(), anyString()))
             .thenReturn(componentConnection);
@@ -3023,7 +3023,7 @@ public class ProjectDeploymentFacadeIntTest {
 
         String workflowId = getPublishedWorkflowId(projectDTO, projectWorkflow);
 
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(
                 List.of(
                     new ComponentConnection("oracle", 1, "oracle_1", "required", true),
@@ -3100,9 +3100,9 @@ public class ProjectDeploymentFacadeIntTest {
     }
 
     private void stubOracleConnections(boolean required) {
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenAnswer(invocation -> {
-                WorkflowTask workflowTask = invocation.getArgument(0);
+                WorkflowTask workflowTask = invocation.getArgument(1);
 
                 return Objects.equals(workflowTask.getName(), "oracle_1")
                     ? List.of(new ComponentConnection("oracle", 1, "oracle_1", "oracle", required))
@@ -3528,9 +3528,9 @@ public class ProjectDeploymentFacadeIntTest {
     public void testUpdateProjectVersionStopsRunningJobsWhenTheNewVersionRemovesAConnectedStep() {
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTrigger.class)))
             .thenAnswer(invocation -> {
-                WorkflowTrigger workflowTrigger = invocation.getArgument(0);
+                WorkflowTrigger workflowTrigger = invocation.getArgument(1);
 
                 return List.of(
                     new ComponentConnection("schedule", 1, workflowTrigger.getName(), "connection", false));
@@ -3908,9 +3908,9 @@ public class ProjectDeploymentFacadeIntTest {
 
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTrigger.class)))
             .thenAnswer(invocation -> {
-                WorkflowTrigger workflowTrigger = invocation.getArgument(0);
+                WorkflowTrigger workflowTrigger = invocation.getArgument(1);
 
                 return Objects.equals(workflowTrigger.getName(), "trigger_1")
                     ? List.of(componentConnection) : List.of();
@@ -4203,7 +4203,7 @@ public class ProjectDeploymentFacadeIntTest {
 
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTrigger.class)))
             .thenReturn(List.of(componentConnection));
         when(componentConnectionFacade.getComponentConnection(anyString(), anyString(), anyString()))
             .thenReturn(componentConnection);

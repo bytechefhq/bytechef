@@ -139,7 +139,7 @@ class ProjectCodeWorkflowFacadeCreateEmptyTest {
             .getName()).isEqualTo("my-code-project");
 
         verify(projectCodeWorkflowService).create(codeWorkflowContainer, createdProject);
-        verify(projectService, never()).publishProject(anyLong(), any(), anyBoolean());
+        verify(projectService, never()).publishProject(anyLong(), any(), anyBoolean(), anyBoolean());
     }
 
     @ParameterizedTest

@@ -37,6 +37,7 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -107,51 +108,64 @@ public class AiAgentUtilsUpdateAiSkillAction {
         String description = inputParameters.getString(DESCRIPTION);
         List<?> files = inputParameters.getList(FILES);
 
-        AiSkill aiSkill = null;
+        Map<String, String> fileContents = getFileContents(id, name, description, files, aiSkillFacade);
 
-        if (name != null || description != null) {
-            String resolvedName = name;
+        AiSkill aiSkill;
 
-            if (resolvedName == null) {
-                resolvedName = aiSkillFacade.getAiSkill(id)
-                    .getName();
-            }
-
-            aiSkill = aiSkillFacade.updateAiSkill(id, resolvedName, description);
-        }
-
-        if (files != null && !files.isEmpty()) {
-            for (Object entry : files) {
-                if (entry instanceof Map<?, ?> fileMap) {
-                    String path = (String) fileMap.get(PATH);
-                    String content = (String) fileMap.get(CONTENT);
-
-                    if (content != null) {
-                        String resolvedPath = (path != null && !path.isBlank()) ? path : "SKILL.md";
-
-                        if ((resolvedPath.endsWith(".md") || resolvedPath.endsWith(".mdx"))
-                            && !content.startsWith("---")) {
-                            if (aiSkill == null) {
-                                aiSkill = aiSkillFacade.getAiSkill(id);
-                            }
-
-                            content = buildSkillMdFrontmatter(aiSkill.getName(), aiSkill.getDescription()) + content;
-                        }
-
-                        aiSkill = aiSkillFacade.updateAiSkillContent(id, path, content);
-                    }
-                }
-            }
-        }
-
-        if (aiSkill == null) {
+        if (name == null && description == null && fileContents.isEmpty()) {
             aiSkill = aiSkillFacade.getAiSkill(id);
+        } else {
+            aiSkill = aiSkillFacade.updateAiSkill(id, name, description, fileContents);
         }
 
         return Map.of(
             ID, aiSkill.getId(),
             NAME, aiSkill.getName(),
             DESCRIPTION, aiSkill.getDescription() != null ? aiSkill.getDescription() : "");
+    }
+
+    private static Map<String, String> getFileContents(
+        long id, String name, String description, List<?> files, AiSkillFacade aiSkillFacade) {
+
+        Map<String, String> fileContents = new LinkedHashMap<>();
+
+        if (files == null) {
+            return fileContents;
+        }
+
+        for (Object file : files) {
+            if (file instanceof Map<?, ?> fileMap) {
+                String path = (String) fileMap.get(PATH);
+                String content = (String) fileMap.get(CONTENT);
+
+                if (content == null) {
+                    continue;
+                }
+
+                String resolvedPath = (path != null && !path.isBlank()) ? path : "SKILL.md";
+
+                if ((resolvedPath.endsWith(".md") || resolvedPath.endsWith(".mdx")) && !content.startsWith("---")) {
+                    content = buildSkillMdFrontmatter(id, name, description, aiSkillFacade) + content;
+                }
+
+                fileContents.put(resolvedPath, content);
+            }
+        }
+
+        return fileContents;
+    }
+
+    private static String buildSkillMdFrontmatter(
+        long id, String name, String description, AiSkillFacade aiSkillFacade) {
+
+        if (name != null) {
+            return buildSkillMdFrontmatter(name, description);
+        }
+
+        AiSkill aiSkill = aiSkillFacade.getAiSkill(id);
+
+        return buildSkillMdFrontmatter(
+            aiSkill.getName(), description != null ? description : aiSkill.getDescription());
     }
 
     private static String buildSkillMdFrontmatter(String name, String description) {

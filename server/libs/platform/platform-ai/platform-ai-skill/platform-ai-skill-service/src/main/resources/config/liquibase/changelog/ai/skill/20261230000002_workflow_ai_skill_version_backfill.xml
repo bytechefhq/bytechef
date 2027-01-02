@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="20261230000002-1" author="Ivica Cardic">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="workflow"/>
+            <tableExists tableName="project_version"/>
+            <tableExists tableName="project_workflow"/>
+        </preConditions>
+
+        <sql dbms="postgresql">
+            INSERT INTO workflow_ai_skill_version (workflow_id, ai_skill_id, pinned_version, ai_skill_version_id)
+            SELECT DISTINCT workflow.id, ai_skill_version.ai_skill_id, 0, ai_skill_version.id
+            FROM workflow
+            JOIN project_workflow ON project_workflow.workflow_id = workflow.id
+            JOIN project_version ON project_version.project_id = project_workflow.project_id
+                AND project_version.version = project_workflow.project_version
+            JOIN ai_skill_version ON ai_skill_version.version = 1
+            WHERE project_version.status = 1
+                AND (workflow.definition LIKE '%"aiAgentUtils/%/skillsTool"%'
+                    OR workflow.definition LIKE '%"claudeCode/%/chat"%')
+                AND workflow.definition ~ ('"skills"\s*:\s*\[([^\]]*,)?\s*"?\s*' || ai_skill_version.ai_skill_id || '\s*"?\s*[,\]]')
+                AND NOT EXISTS (
+                    SELECT 1 FROM workflow_ai_skill_version recorded_version
+                    WHERE recorded_version.workflow_id = workflow.id
+                        AND recorded_version.ai_skill_id = ai_skill_version.ai_skill_id
+                        AND recorded_version.pinned_version = 0
+                )
+        </sql>
+
+        <sql dbms="h2">
+            INSERT INTO workflow_ai_skill_version (workflow_id, ai_skill_id, pinned_version, ai_skill_version_id)
+            SELECT DISTINCT workflow.id, ai_skill_version.ai_skill_id, 0, ai_skill_version.id
+            FROM workflow
+            JOIN project_workflow ON project_workflow.workflow_id = workflow.id
+            JOIN project_version ON project_version.project_id = project_workflow.project_id
+                AND project_version.version = project_workflow.project_version
+            JOIN ai_skill_version ON ai_skill_version.version = 1
+            WHERE project_version.status = 1
+                AND (workflow.definition LIKE '%"aiAgentUtils/%/skillsTool"%'
+                    OR workflow.definition LIKE '%"claudeCode/%/chat"%')
+                AND REGEXP_LIKE(workflow.definition, '"skills"\s*:\s*\[([^\]]*,)?\s*"?\s*' || ai_skill_version.ai_skill_id || '\s*"?\s*[,\]]')
+                AND NOT EXISTS (
+                    SELECT 1 FROM workflow_ai_skill_version recorded_version
+                    WHERE recorded_version.workflow_id = workflow.id
+                        AND recorded_version.ai_skill_id = ai_skill_version.ai_skill_id
+                        AND recorded_version.pinned_version = 0
+                )
+        </sql>
+    </changeSet>
+
+    <changeSet id="20261230000002-2" author="Ivica Cardic">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="workflow"/>
+            <tableExists tableName="integration_version"/>
+            <tableExists tableName="integration_workflow"/>
+        </preConditions>
+
+        <sql dbms="postgresql">
+            INSERT INTO workflow_ai_skill_version (workflow_id, ai_skill_id, pinned_version, ai_skill_version_id)
+            SELECT DISTINCT workflow.id, ai_skill_version.ai_skill_id, 0, ai_skill_version.id
+            FROM workflow
+            JOIN integration_workflow ON integration_workflow.workflow_id = workflow.id
+            JOIN integration_version ON integration_version.integration_id = integration_workflow.integration_id
+                AND integration_version.version = integration_workflow.integration_version
+            JOIN ai_skill_version ON ai_skill_version.version = 1
+            WHERE integration_version.status = 1
+                AND (workflow.definition LIKE '%"aiAgentUtils/%/skillsTool"%'
+                    OR workflow.definition LIKE '%"claudeCode/%/chat"%')
+                AND workflow.definition ~ ('"skills"\s*:\s*\[([^\]]*,)?\s*"?\s*' || ai_skill_version.ai_skill_id || '\s*"?\s*[,\]]')
+                AND NOT EXISTS (
+                    SELECT 1 FROM workflow_ai_skill_version recorded_version
+                    WHERE recorded_version.workflow_id = workflow.id
+                        AND recorded_version.ai_skill_id = ai_skill_version.ai_skill_id
+                        AND recorded_version.pinned_version = 0
+                )
+        </sql>
+
+        <sql dbms="h2">
+            INSERT INTO workflow_ai_skill_version (workflow_id, ai_skill_id, pinned_version, ai_skill_version_id)
+            SELECT DISTINCT workflow.id, ai_skill_version.ai_skill_id, 0, ai_skill_version.id
+            FROM workflow
+            JOIN integration_workflow ON integration_workflow.workflow_id = workflow.id
+            JOIN integration_version ON integration_version.integration_id = integration_workflow.integration_id
+                AND integration_version.version = integration_workflow.integration_version
+            JOIN ai_skill_version ON ai_skill_version.version = 1
+            WHERE integration_version.status = 1
+                AND (workflow.definition LIKE '%"aiAgentUtils/%/skillsTool"%'
+                    OR workflow.definition LIKE '%"claudeCode/%/chat"%')
+                AND REGEXP_LIKE(workflow.definition, '"skills"\s*:\s*\[([^\]]*,)?\s*"?\s*' || ai_skill_version.ai_skill_id || '\s*"?\s*[,\]]')
+                AND NOT EXISTS (
+                    SELECT 1 FROM workflow_ai_skill_version recorded_version
+                    WHERE recorded_version.workflow_id = workflow.id
+                        AND recorded_version.ai_skill_id = ai_skill_version.ai_skill_id
+                        AND recorded_version.pinned_version = 0
+                )
+        </sql>
+    </changeSet>
+</databaseChangeLog>

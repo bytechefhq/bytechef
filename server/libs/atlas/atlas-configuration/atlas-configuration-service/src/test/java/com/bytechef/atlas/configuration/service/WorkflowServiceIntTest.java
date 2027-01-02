@@ -18,6 +18,7 @@ package com.bytechef.atlas.configuration.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
@@ -40,6 +41,7 @@ import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -63,6 +65,8 @@ import org.springframework.core.annotation.Order;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Runs {@link WorkflowServiceImpl} over the real JDBC workflow repository. A Mockito-backed {@link WorkflowRepository}
@@ -84,6 +88,8 @@ public class WorkflowServiceIntTest {
     private static final String WORKFLOW_CACHE = WorkflowService.class.getName() + ".workflow";
     private static final String WORKFLOWS_CACHE = WorkflowService.class.getName() + ".workflows";
 
+    private static final String UPDATED_DEFINITION = "{\"label\": \"Updated\",\"tasks\": []}";
+
     private static final String BACKDATED_CREATED_BY = "creator@localhost.com";
     private static final Instant BACKDATED_CREATED_DATE = Instant.parse("2026-01-02T03:04:05Z");
     private static final String BACKDATED_LAST_MODIFIED_BY = "modifier@localhost.com";
@@ -100,6 +106,9 @@ public class WorkflowServiceIntTest {
 
     @Autowired
     private WorkflowRepository probingWorkflowRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     private WorkflowCrudRepository workflowCrudRepository;
@@ -381,6 +390,184 @@ public class WorkflowServiceIntTest {
         assertWorkflowEntriesEvicted(workflowId);
 
         assertThat(workflowCrudRepository.findById(workflowId)).isEmpty();
+    }
+
+    @Test
+    public void testRolledBackUpdateOfACachedWorkflowIsForgotten() {
+        Workflow workflow = createCachedWorkflow();
+
+        String workflowId = Validate.notNull(workflow.getId(), "id");
+        String definition = workflow.getDefinition();
+        int version = workflow.getVersion();
+
+        rollBack(() -> workflowService.update(workflowId, UPDATED_DEFINITION, version));
+
+        assertWorkflowUnchanged(workflowId, definition, version);
+    }
+
+    @Test
+    public void testRolledBackUpdateReadInsideTheTransactionIsForgotten() {
+        Workflow workflow = workflowCrudRepository.save(getWorkflow());
+
+        String workflowId = Validate.notNull(workflow.getId(), "id");
+        String definition = workflow.getDefinition();
+        int version = workflow.getVersion();
+
+        rollBack(() -> {
+            workflowService.update(workflowId, UPDATED_DEFINITION, version);
+
+            cacheManager.clear();
+
+            Workflow updatedWorkflow = workflowService.getWorkflow(workflowId);
+
+            assertThat(updatedWorkflow.getDefinition()).isEqualTo(UPDATED_DEFINITION);
+            assertThat(workflowService.getWorkflows()).extracting(Workflow::getDefinition)
+                .contains(UPDATED_DEFINITION);
+        });
+
+        assertWorkflowUnchanged(workflowId, definition, version);
+    }
+
+    @Test
+    public void testRolledBackRefreshCacheIsForgotten() {
+        Workflow workflow = createCachedWorkflow();
+
+        String workflowId = Validate.notNull(workflow.getId(), "id");
+        String definition = workflow.getDefinition();
+        int version = workflow.getVersion();
+
+        rollBack(() -> {
+            jdbcTemplate.update(
+                "UPDATE workflow SET definition = ?, version = version + 1 WHERE id = ?", UPDATED_DEFINITION,
+                workflowId);
+
+            workflowService.refreshCache(workflowId);
+        });
+
+        assertWorkflowUnchanged(workflowId, definition, version);
+    }
+
+    @Test
+    public void testFailedSaveIsForgottenWhenTheTransactionIsRolledBack() {
+        Workflow workflow = createCachedWorkflow();
+
+        String workflowId = Validate.notNull(workflow.getId(), "id");
+        String definition = workflow.getDefinition();
+        int version = workflow.getVersion();
+
+        WorkflowCrudRepository jdbcRepository = jdbcWorkflowRepository;
+
+        doThrow(new IllegalStateException("datasource unavailable")).when(jdbcRepository)
+            .save(any());
+
+        assertThatThrownBy(() -> workflowService.update(workflowId, UPDATED_DEFINITION, version))
+            .isInstanceOf(IllegalStateException.class);
+
+        reset(jdbcWorkflowRepository);
+
+        assertWorkflowUnchanged(workflowId, definition, version);
+    }
+
+    @Test
+    public void testRolledBackCreateIsNotListed() {
+        assertThat(workflowService.getWorkflows()).isNotNull();
+
+        List<String> createdWorkflowIds = new ArrayList<>();
+
+        rollBack(() -> {
+            Workflow createdWorkflow = workflowService.create(
+                UPDATED_DEFINITION, Workflow.Format.JSON, Workflow.SourceType.JDBC);
+
+            Workflow duplicatedWorkflow = workflowService.duplicateWorkflowPreservingAudit(createdWorkflow.getId());
+
+            createdWorkflowIds.add(createdWorkflow.getId());
+            createdWorkflowIds.add(duplicatedWorkflow.getId());
+
+            assertThat(workflowService.getWorkflows()).extracting(Workflow::getId)
+                .containsAll(createdWorkflowIds);
+        });
+
+        assertThat(createdWorkflowIds).hasSize(2);
+        assertThat(workflowService.getWorkflows()).extracting(Workflow::getId)
+            .doesNotContainAnyElementsOf(createdWorkflowIds);
+
+        for (String createdWorkflowId : createdWorkflowIds) {
+            assertThat(workflowService.fetchWorkflow(createdWorkflowId)).isEmpty();
+        }
+    }
+
+    @Test
+    public void testRolledBackDeleteIsForgotten() {
+        Workflow workflow = createCachedWorkflow();
+
+        String workflowId = Validate.notNull(workflow.getId(), "id");
+
+        rollBack(() -> workflowService.delete(workflowId));
+
+        assertThat(workflowService.fetchWorkflow(workflowId)).isPresent();
+        assertThat(workflowService.getWorkflows()).extracting(Workflow::getId)
+            .contains(workflowId);
+    }
+
+    @Test
+    public void testCommittedUpdateStaysCached() {
+        Workflow workflow = createCachedWorkflow();
+
+        String workflowId = Validate.notNull(workflow.getId(), "id");
+        int version = workflow.getVersion();
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+        transactionTemplate.executeWithoutResult(
+            transactionStatus -> workflowService.update(workflowId, UPDATED_DEFINITION, version));
+
+        Cache workflowCache = Validate.notNull(cacheManager.getCache(WORKFLOW_CACHE), WORKFLOW_CACHE);
+
+        Workflow cachedWorkflow = Validate.notNull(
+            workflowCache.get(TenantCacheKeyUtils.getKey(workflowId), Workflow.class), "cachedWorkflow");
+
+        assertThat(cachedWorkflow.getDefinition()).isEqualTo(UPDATED_DEFINITION);
+        assertThat(cachedWorkflow.getVersion()).isEqualTo(version + 1);
+
+        Cache workflowsCache = Validate.notNull(cacheManager.getCache(WORKFLOWS_CACHE), WORKFLOWS_CACHE);
+
+        assertThat(workflowsCache.get(TenantCacheKeyUtils.getKey(WORKFLOWS_CACHE))).isNotNull();
+    }
+
+    private void assertWorkflowUnchanged(String workflowId, String definition, int version) {
+        Workflow workflow = workflowService.getWorkflow(workflowId);
+
+        assertThat(workflow.getDefinition()).isEqualTo(definition);
+        assertThat(workflow.getVersion()).isEqualTo(version);
+        assertThat(workflowService.getWorkflows())
+            .filteredOn(curWorkflow -> workflowId.equals(curWorkflow.getId()))
+            .extracting(Workflow::getDefinition)
+            .containsExactly(definition);
+
+        Workflow updatedWorkflow = workflowService.update(workflowId, UPDATED_DEFINITION, version);
+
+        assertThat(updatedWorkflow.getVersion()).isEqualTo(version + 1);
+    }
+
+    private Workflow createCachedWorkflow() {
+        Workflow workflow = workflowCrudRepository.save(getWorkflow());
+
+        String workflowId = Validate.notNull(workflow.getId(), "id");
+
+        workflowService.getWorkflow(workflowId);
+        workflowService.getWorkflows();
+
+        return workflow;
+    }
+
+    private void rollBack(Runnable runnable) {
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+        transactionTemplate.executeWithoutResult(transactionStatus -> {
+            runnable.run();
+
+            transactionStatus.setRollbackOnly();
+        });
     }
 
     private void backdateAuditFields(String workflowId) {

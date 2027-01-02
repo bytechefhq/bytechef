@@ -12,6 +12,8 @@ import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillDownloadRespon
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillFacadeRemoteServiceGrpc;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillIdRequest;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillResponse;
+import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillVersionDownloadRequest;
+import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillVersionDownloadResponse;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.CreateAiSkillFromInstructionsRequest;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.CreateAiSkillRequest;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.SkillFileRequest;
@@ -20,9 +22,12 @@ import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.TagIdsRequest;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.UpdateAiSkillContentRequest;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.UpdateAiSkillRequest;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.UpdateAiSkillTagsRequest;
+import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.UpdateAiSkillWithFilesRequest;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionDownload;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionSelector;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.tag.domain.Tag;
 import com.google.protobuf.ByteString;
@@ -116,6 +121,51 @@ public class RemoteAiSkillFacadeClient implements AiSkillFacade {
     }
 
     @Override
+    public AiSkillVersionDownload getAiSkillVersionDownload(long id, AiSkillVersionSelector selector) {
+        AiSkillVersionDownloadRequest.Builder builder = AiSkillVersionDownloadRequest.newBuilder()
+            .setId(id);
+
+        String workflowId = selector.workflowId();
+
+        if (workflowId != null) {
+            builder.setWorkflowId(workflowId);
+        }
+
+        Long jobId = selector.jobId();
+
+        if (jobId != null) {
+            builder.setJobId(jobId);
+        }
+
+        Integer pinnedVersion = selector.pinnedVersion();
+
+        if (pinnedVersion != null) {
+            builder.setPinnedVersion(pinnedVersion);
+        }
+
+        AiSkillVersionDownloadResponse aiSkillVersionDownloadResponse;
+
+        try {
+            aiSkillVersionDownloadResponse = call(() -> getStub().getAiSkillVersionDownload(builder.build()));
+        } catch (StatusRuntimeException statusRuntimeException) {
+            Status status = statusRuntimeException.getStatus();
+
+            if (status.getCode() == Status.Code.FAILED_PRECONDITION) {
+                throw new IllegalStateException(status.getDescription(), statusRuntimeException);
+            }
+
+            throw statusRuntimeException;
+        }
+
+        ByteString archive = aiSkillVersionDownloadResponse.getArchive();
+
+        return new AiSkillVersionDownload(
+            aiSkillVersionDownloadResponse.getName(),
+            aiSkillVersionDownloadResponse.hasDescription() ? aiSkillVersionDownloadResponse.getDescription() : null,
+            aiSkillVersionDownloadResponse.getVersion(), archive.toByteArray());
+    }
+
+    @Override
     public AiSkillDownload getAiSkillWithDownload(long id) {
         AiSkillDownloadResponse aiSkillDownloadResponse = call(
             () -> getStub().getAiSkillWithDownload(toIdRequest(id)));
@@ -169,6 +219,25 @@ public class RemoteAiSkillFacadeClient implements AiSkillFacade {
         }
 
         return toAiSkill(call(() -> getStub().updateAiSkill(builder.build())));
+    }
+
+    @Override
+    public AiSkill updateAiSkill(
+        long id, @Nullable String name, @Nullable String description, Map<String, String> files) {
+
+        UpdateAiSkillWithFilesRequest.Builder builder = UpdateAiSkillWithFilesRequest.newBuilder()
+            .setId(id)
+            .putAllFiles(files);
+
+        if (name != null) {
+            builder.setName(name);
+        }
+
+        if (description != null) {
+            builder.setDescription(description);
+        }
+
+        return toAiSkill(call(() -> getStub().updateAiSkillWithFiles(builder.build())));
     }
 
     @Override

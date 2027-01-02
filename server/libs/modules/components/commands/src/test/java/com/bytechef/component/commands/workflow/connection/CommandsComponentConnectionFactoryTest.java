@@ -74,7 +74,7 @@ class CommandsComponentConnectionFactoryTest {
             "connections", Map.of("echo", Map.of("componentName", "httpClient", "componentVersion", 1)));
 
         List<ComponentConnection> componentConnections = commandsComponentConnectionFactory.create(
-            "commands_1", Map.of(), extensions, componentDefinition("commands"));
+            null, "commands_1", Map.of(), extensions, componentDefinition("commands"));
 
         assertThat(componentConnections).containsExactly(
             ComponentConnection.of("commands_1", "echo", "httpClient", 1, false));
@@ -88,7 +88,7 @@ class CommandsComponentConnectionFactoryTest {
             "connections", Map.of("echo", Map.of("componentName", "missingComponent", "componentVersion", 1)));
 
         List<ComponentConnection> componentConnections = commandsComponentConnectionFactory.create(
-            "commands_1", Map.of(), extensions, componentDefinition("commands"));
+            null, "commands_1", Map.of(), extensions, componentDefinition("commands"));
 
         assertThat(componentConnections).containsExactly(
             ComponentConnection.of("commands_1", "echo", "missingComponent", 1, true));
@@ -99,7 +99,7 @@ class CommandsComponentConnectionFactoryTest {
         registerTaskRunner("kubernetes", new TaskRunnerConnection("kubernetes", 1));
 
         List<ComponentConnection> componentConnections = commandsComponentConnectionFactory.create(
-            "commands_1", taskRunnerParameters("kubernetes"), Map.of(), componentDefinition("commands"));
+            null, "commands_1", taskRunnerParameters("kubernetes"), Map.of(), componentDefinition("commands"));
 
         assertThat(componentConnections).containsExactly(
             ComponentConnection.of("commands_1", "taskRunner", "kubernetes", 1, true));
@@ -111,7 +111,7 @@ class CommandsComponentConnectionFactoryTest {
 
         assertThat(
             commandsComponentConnectionFactory.create(
-                "commands_1", taskRunnerParameters("process"), Map.of(), componentDefinition("commands")))
+                null, "commands_1", taskRunnerParameters("process"), Map.of(), componentDefinition("commands")))
                     .isEmpty();
     }
 
@@ -121,7 +121,7 @@ class CommandsComponentConnectionFactoryTest {
 
         assertThat(
             commandsComponentConnectionFactory.create(
-                "commands_1", taskRunnerParameters("kubernetes"), Map.of(), componentDefinition("commands")))
+                null, "commands_1", taskRunnerParameters("kubernetes"), Map.of(), componentDefinition("commands")))
                     .isEmpty();
     }
 
@@ -137,7 +137,7 @@ class CommandsComponentConnectionFactoryTest {
 
         assertThat(
             commandsComponentConnectionFactory.create(
-                "commands_1", taskRunnerParameters("process"), extensions, componentDefinition("commands")))
+                null, "commands_1", taskRunnerParameters("process"), extensions, componentDefinition("commands")))
                     .isEmpty();
     }
 
