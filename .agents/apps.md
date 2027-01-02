@@ -1188,8 +1188,8 @@ or accept either.
 
 `AgentNeed(projectUuid, workflowUuid, label)`. An agent is a project workflow of type `ProjectWorkflowType.AI_AGENT`; a
 workflow that has an agent step stays a workflow. The same agent may be a workflow need and an agent need of one app.
-No screen, API, project file or assistant can add an agent yet, and nothing starts a conversation; only
-`AppDraftFacade.updateNeeds` takes one.
+The settings, GraphQL, the management API, the CLI and the project files carry them. The app's assistant cannot plan one
+yet, and nothing starts a conversation.
 
 - **Hash.** `agents` is left out of the JSON and of the hash when it is empty, so needs without agents keep the hash they
   had. `label` is never in the hash: renaming an agent takes no confirmation back and is no change to publish. The server
@@ -1200,14 +1200,49 @@ No screen, API, project file or assistant can add an agent yet, and nothing star
   agent can be added there. It is asked when a need is new or names another agent, for the app's own project too, and when
   somebody chooses a deployment for another project's agent. It is not asked when a stored need is saved again (same key,
   project and workflow), when an own agent is confirmed without a choice, on publish, on deploy and on promotion.
-  Otherwise a person who manages the app but not agents could not change a table. Without the permission the answer is that
-  of a project that does not exist.
+  Otherwise a person who manages the app but not agents could not change a table. A project that the caller cannot access
+  is answered as one that does not exist. In an accessible project without `AGENT_VIEW` the answer names the missing right.
 - **Copying needs.** Code that builds an `AppNeeds`, a `ConfirmedNeeds` or an `AppNeedChoices` from another one must use the
   constructor with all five kinds. The shorter one exists for tests and would drop the agents without a word.
-  `AppNeedsCopyTest` fails for a short call in `automation-app-service`. `AppContentFiles` is left out there until project
-  files carry agents.
+  `AppNeedsCopyTest` fails for a short call in the service, GraphQL and public REST modules.
+- **A needs file without `agents`** (REST and CLI). `AppDraftFacade.updateNeeds(appId, needs, needsAcceptance, keepAgents)`
+  keeps the stored agents as they are, without checking them again, and answers their keys as `keptAgents`; the CLI prints
+  them. An empty object removes them. The rule is applied under the lock of the save. GraphQL requires `agents`, and in a
+  project file a missing `agents` means none.
+- **Saving keeps the row.** Accepting needs in the preview leaves a confirmed row alone that already fits, so its id
+  stays; sessions of an agent will refer to it.
 - **An agent that is gone.** The need and the confirmed row stay. Saving the needs by hand is refused until the agent is
-  taken out; a change of the plan and a duplicate keep it. Publishing shows it as `AGENT_MISSING`.
+  taken out, and confirming is refused for an own agent that the confirmed version does not have; a change of the plan and a duplicate keep it. Publishing shows it as `AGENT_MISSING`.
+- **What an agent can do** (`AppAgentAbilitiesReader`). It reads the generated definition of the agent: tools, MCP servers
+  (one line each, the server is not asked), skills, knowledge bases, web search of the model and nested agents with their
+  own lines, each agent once. `depth` says under which agent a line stands, because two agents can have one name
+  (`viaAgent`). An element that the reader does not know is listed as a tool. `Approval` is `ASKS` for a tool in the approval gate and for a rule whose
+  condition is `true`, `MAY_ASK` for any other condition and for an MCP server whose permissions differ per tool.
+  `Block` works the same way, and a block wins over an approval. Rules in observe mode do not count. If the rules
+  cannot be read, `rulesRead` is false and the list is still shown. The reader never throws for a broken agent and caches
+  nothing, because the settings promise the current list. `UNAVAILABLE` means that the agent is gone, `UNREADABLE` that
+  its definition could not be read this time.
+- **Which definition.** `source` says `DEPLOYED`, `DRAFT` or `PUBLISHED`. In the settings and the preview it is the
+  deployment of the confirmed row, else the draft for the app's own project or the last published version for another one.
+  On a deployed instance an own agent is never read from the draft. The dialog that confirms the needs of a version passes
+  `projectVersion` and `choices` to `appInstanceAgents`: an own agent is read from that version, and another project's
+  agent from the chosen deployment, or from the last published version while none is chosen. So the list is what the
+  person confirms. The dialog does not confirm while the list is missing, could not be loaded or is `UNREADABLE`; `HIDDEN`
+  is no obstacle.
+- **Who sees the abilities.** `APP_VIEW` on the app and `isAgentVisible` for the agent's project. Everybody else gets the
+  state `HIDDEN` with the label of the need. A nested agent of a project the caller cannot see is one hidden line. No
+  route of `/api/app/v1` gives any of this. `AppAgentFacade` answers for the draft (`getAppAgents`) and for an instance
+  (`getAppInstanceAgents`). `getAppAgents` also answers for agents that are not saved yet, when they are passed, so the
+  person sees the tools before accepting them.
+- **Lists to choose from** have no tools, because each reading parses a definition, looks up rules and loads components.
+  `workspaceAppAgents` needs `APP_VIEW` in Development and has no deployments. `appBindableAgents` needs `APP_MANAGE` on
+  the instance and lists the deployments of its environment in which the agent is switched on.
+- **Agents used as workflows.** `getBindableWorkflows` leaves agents out, so the settings no longer offer them as
+  workflows. Nothing else changed for an app that has one: it runs, can be confirmed again, exported and published. The
+  settings show what that agent can do too (`usedAsWorkflow`). `getCallableWorkflows` of the agent loop still lists
+  agents, and a workflow need that names an agent is still accepted through the API and the CLI.
+- **The environment header** of the management API is checked in
+  `AppInstanceFacade.requireAppInstanceInEnvironment(id, environmentName)`, so `AppAgentApiController` has only facades.
 
 ## Deploying apps with their project
 
@@ -1754,7 +1789,7 @@ duplicate, export, import, Git push and pull, and restore.
 - **Order.** The contributor of the agents has `@Order(0)`, the one of the apps has none and so comes later: the agents of a
   copied or imported project must exist before the apps look for them (`ProjectContentContributorOrderIntTest`).
 - **Files.** `apps/<name>/app.json` (`exportVersion` 1, uuid, name, description, kind, needs and the labels of the needed
-  workflows) and, for an app run by ByteChef, `apps/<name>/App.tsx`. The commit, the icon, the category, the tags, the
+  workflows and agents) and, for an app run by ByteChef, `apps/<name>/App.tsx`. The commit, the icon, the category, the tags, the
   instances and the acceptance are not in the files. `AppContentFiles` reads them as untrusted input: at most 500
   apps, 262144 bytes per file, no nested path, no unsafe character, known fields and `exportVersion` 1 only, otherwise 400
   `APP_FILE_INVALID`.
@@ -2454,7 +2489,8 @@ Plan: `docs/superpowers/plans/2026-10-07-apps-workflow-bindings.md`. Code: `AppW
 - **What can fill a workflow need.** A **Call workflow** workflow (`workflow/newWorkflowCall` trigger) of an **enabled** project
   deployment in the instance's own workspace and environment, whose project deployment workflow is enabled. Webhook-triggered
   workflows never can; they stay public endpoints. A workflow of the app's own project needs no deployment: it runs in
-  the instance's own project deployment. `AppCallableWorkflowResolver` is the single definition of "callable" for
+  the instance's own project deployment. An agent is callable too but is no longer offered here (see **Agent needs**).
+  `AppCallableWorkflowResolver` is the single definition of "callable" for
   confirming, listing and execution: the three paths cannot disagree about what a confirmed workflow means.
 - **Identity of a confirmed workflow.** `(project_deployment_id, workflow_uuid)`, never a workflow id. Every call
   resolves the id again through `ProjectWorkflowService.fetchProjectWorkflowWorkflowId`, so a redeploy changes what runs
@@ -2702,7 +2738,7 @@ Plan: `docs/superpowers/plans/2026-10-08-apps-agent-loop-server.md`. DEVELOPMENT
   literal once and used nowhere else. Every other file (a spread, a merge, an assignment, a `.jar`) is refused with the
   `commit set` command; do not add support for single override forms.
 - **The preview.** `preview set` sends only the choices given (`--table`, `--deployment`, `--connection`,
-  `--api-collection` as `key=id` lists, `--workflow-deployment`) to `PUT /apps/{id}/preview/choices`, which keeps the
+  `--api-collection`, `--agent-deployment` as `key=id` lists, `--workflow-deployment`) to `PUT /apps/{id}/preview/choices`, which keeps the
   others. The workflow deployment is replaced by every write, so without `--workflow-deployment` it is read first and
   sent back; `--sign-in` sends `PUT /apps/{id}/preview/user-auth`, and when that fails the error says that the choices
   were saved. Options are parsed before any request.
@@ -2722,7 +2758,7 @@ Plan: `docs/superpowers/plans/2026-10-08-apps-agent-loop-server.md`. DEVELOPMENT
 - **Keys.** `key rotate` takes exactly one of `--preview` and `--project-deployment`; it prints the key once unless
   `--env-file` names where to write it.
 - **Publishing.** `project publish --allow-outdated-content` and `--allow-missing-workflows` read `GET
-  /projects/{id}/app-publish-review`, print every app in the `CHANGED` or `WORKFLOW_MISSING` state they cover and send
+  /projects/{id}/app-publish-review`, print every app in the `CHANGED`, `WORKFLOW_MISSING` or `AGENT_MISSING` state they cover and send
   exactly those apps' `contentKey`s as `acknowledgedContentKeys`. Without them such an app makes the publish fail with a
   conflict. `project deploy` takes `--allow-outdated-content` too, and `--project-id` for a file whose project name
   cannot be read. Both name the apps that are left out and warn when needs were accepted after the source. `project
@@ -2744,7 +2780,8 @@ Plan: `docs/superpowers/plans/2026-10-08-apps-agent-loop-server.md`. DEVELOPMENT
   through an owner-only temporary file renamed over the target (a symlinked env file is refused), and
   `git check-ignore` decides the not-ignored warning (silent outside a repository).
 - **`status`** lists the instances and their sign-in modes, then what the addressed instance may call, read from the
-  `connections`, `api-collections` and `workflows` routes; each connection's component version comes from
+  `connections`, `api-collections`, `workflows` and `agents` routes (an agent used as a workflow stays under workflows, and
+  a hidden agent says "not shown"); each connection's component version comes from
   `bindable-connections`, and a 403 there shows `none` (`null` in JSON). The data tables (`tables` in JSON) come from the
   confirmed and the missing needs of a deployed instance, or from the draft and the preview (`AppTableStatuses`), with the
   same sentences as `confirm`. The list of data tables gives the names and tells which table was removed. A 403 on the
@@ -3220,10 +3257,11 @@ Everything below is still true. Add a limit here, not in the section it came fro
 
 - Nothing was run against a real Vercel account; the deploy hook provider is tested with mocks and the reference agent
   on its own.
-- Nothing outside the server knows the agents of an app yet, and saving through such a way **removes** them: saving the
-  needs through GraphQL, REST or the CLI writes the needs without agents, and a Git pull or an import over an existing
-  app does the same, because the project files do not carry them. The app then counts as changed.
-- Deleting an agent does not warn that an app uses it, as deleting a workflow does not.
+- An app can have agents, but it cannot show a chat yet, and the app's assistant cannot add one. `listAppCallableWorkflows` of
+  the agent loop still lists agents as workflows.
+- A project file that was exported before apps had agents removes them when it is pulled or imported over the app.
+- Deleting an agent or a workflow does not warn that an app uses it. The settings and the check before publishing show it
+  afterwards.
 - GraphQL `appVersions(appId)` lists the versions of an app; no REST route and no CLI command does. `release record`
   takes the commit, and the version is the one of the instance's project version.
 - A draft edited back to its accepted text can count as changed (`accepted_source_revision`).

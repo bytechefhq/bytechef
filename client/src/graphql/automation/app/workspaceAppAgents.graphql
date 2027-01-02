@@ -1,0 +1,9 @@
+query workspaceAppAgents($workspaceId: ID!, $projectId: ID) {
+    workspaceAppAgents(workspaceId: $workspaceId, projectId: $projectId) {
+        projectId
+        projectUuid
+        projectName
+        workflowUuid
+        label
+    }
+}

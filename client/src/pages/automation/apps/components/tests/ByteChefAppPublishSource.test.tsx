@@ -11,7 +11,7 @@ vi.mock('@/pages/automation/apps/hooks/useAppWorkflowNames', () => ({
     default: () => ({workflowItems: [], workflowLabel: () => 'Billing / Approve'}),
 }));
 
-const emptyNeeds = {apiCollections: [], connections: [], tables: [], workflows: []};
+const emptyNeeds = {agents: [], apiCollections: [], connections: [], tables: [], workflows: []};
 
 const tableNeed = {
     columns: [{name: 'title', type: 'STRING'}],

@@ -16,7 +16,6 @@ import com.bytechef.ee.automation.app.facade.AppAuthorizationTestConfiguration;
 import com.bytechef.ee.automation.app.facade.AppPublishReviewFacadeImpl;
 import com.bytechef.ee.automation.configuration.security.scope.ProjectPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.WorkflowPermissionScopeProvider;
-import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.test.config.graphql.GraphQLScalarTypes;
 import java.util.List;
 import org.springframework.context.ApplicationContext;
@@ -40,7 +39,7 @@ import org.springframework.test.context.bean.override.mockito.MockReset;
  */
 @ComponentScan("com.bytechef.graphql.error")
 @Import({
-    AppApiCollectionGraphQlController.class, AppAuthorizationTestConfiguration.class,
+    AppAgentGraphQlController.class, AppApiCollectionGraphQlController.class, AppAuthorizationTestConfiguration.class,
     AppConfirmedNeedsGraphQlController.class, AppDataTableGraphQlController.class,
     AppDeploymentGraphQlController.class, AppDraftGraphQlController.class, AppGraphQlController.class,
     AppInstanceGraphQlController.class, AppPortalGraphQlController.class, AppPreviewGraphQlController.class,
@@ -82,11 +81,6 @@ public class AppGraphQlTestConfiguration {
         executionGraphQlService.addDataLoaderRegistrar(batchLoaderRegistry);
 
         return ExecutionGraphQlServiceTester.create(executionGraphQlService);
-    }
-
-    @Bean
-    EnvironmentService environmentService() {
-        return mock(EnvironmentService.class, MockReset.withSettings(MockReset.AFTER));
     }
 
     @Bean

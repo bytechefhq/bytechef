@@ -82,8 +82,11 @@ public class AppWorkflowFacadeImpl implements AppWorkflowFacade {
     public List<AppBindableWorkflowDTO> getBindableWorkflows(long appInstanceId) {
         AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
 
-        List<BindableWorkflow> bindableWorkflows = appCallableWorkflowResolver.getBindableWorkflows(
-            appInstance.getWorkspaceId(), appInstance.getEnvironment());
+        List<BindableWorkflow> bindableWorkflows = appCallableWorkflowResolver
+            .getBindableWorkflows(appInstance.getWorkspaceId(), appInstance.getEnvironment())
+            .stream()
+            .filter(bindableWorkflow -> !bindableWorkflow.agent())
+            .toList();
 
         Set<Long> visibleProjectIds = appProjectVisibility.getVisibleProjectIds(
             appInstance.getWorkspaceId(), bindableWorkflows.stream()

@@ -13,6 +13,7 @@ import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
@@ -21,6 +22,7 @@ import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValue;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -235,7 +237,7 @@ final class AppContentFiles {
         NeedsFile needsFile = appFile.needs();
 
         if (needsFile == null) {
-            needsFile = new NeedsFile(null, null, null, null);
+            needsFile = new NeedsFile(null, null, null, null, null);
         }
 
         Map<String, WorkflowFile> workflowFiles = toNeeds(
@@ -246,8 +248,19 @@ final class AppContentFiles {
         for (WorkflowFile workflowFile : workflowFiles.values()) {
             String workflowLabel = workflowFile.workflowLabel();
 
-            if (workflowLabel != null && isOwnWorkflow(workflowFile, projectUuid)) {
+            if (workflowLabel != null && isOwnWorkflow(workflowFile.projectUuid(), projectUuid)) {
                 workflowLabels.put(workflowFile.workflowUuid(), workflowLabel);
+            }
+        }
+
+        Map<String, AgentNeed> agentNeeds = toNeeds(
+            directoryName, needsFile.agents(), (reader, agentFile) -> toAgentNeed(reader, agentFile, projectUuid));
+
+        for (AgentNeed agentNeed : agentNeeds.values()) {
+            String label = agentNeed.label();
+
+            if (label != null && isOwnWorkflow(agentNeed.projectUuid(), projectUuid)) {
+                workflowLabels.putIfAbsent(agentNeed.workflowUuid(), label);
             }
         }
 
@@ -257,7 +270,7 @@ final class AppContentFiles {
                 (reader, workflowFile) -> toWorkflowNeed(reader, workflowFile, projectUuid)),
             toNeeds(directoryName, needsFile.tables(), AppContentFiles::toTableNeed),
             toNeeds(directoryName, needsFile.connections(), AppContentFiles::toConnectionNeed),
-            toNeeds(directoryName, needsFile.apiCollections(), AppContentFiles::toApiCollectionNeed));
+            toNeeds(directoryName, needsFile.apiCollections(), AppContentFiles::toApiCollectionNeed), agentNeeds);
 
         return new AppContent(
             uuid, name, appFile.description(), kind, needs, workflowLabels,
@@ -350,10 +363,37 @@ final class AppContentFiles {
         return source;
     }
 
-    private static boolean isOwnWorkflow(WorkflowFile workflowFile, UUID projectUuid) {
-        UUID workflowProjectUuid = workflowFile.projectUuid();
-
+    private static boolean isOwnWorkflow(@Nullable UUID workflowProjectUuid, UUID projectUuid) {
         return workflowProjectUuid == null || workflowProjectUuid.equals(projectUuid);
+    }
+
+    private static Map<String, AgentFile> toAgentFiles(
+        Map<String, AgentNeed> agentNeeds, Map<String, String> workflowLabels, UUID projectUuid) {
+
+        Map<String, AgentFile> agentFiles = new TreeMap<>();
+
+        for (Map.Entry<String, AgentNeed> entry : agentNeeds.entrySet()) {
+            AgentNeed need = entry.getValue();
+
+            boolean own = projectUuid.equals(need.projectUuid());
+            String draftLabel = own ? workflowLabels.get(need.workflowUuid()) : null;
+
+            agentFiles.put(
+                entry.getKey(),
+                new AgentFile(
+                    own ? null : need.projectUuid(), need.workflowUuid(),
+                    draftLabel == null ? need.label() : draftLabel));
+        }
+
+        return agentFiles;
+    }
+
+    private static AgentNeed toAgentNeed(NeedReader reader, AgentFile agentFile, UUID projectUuid) {
+        UUID agentProjectUuid = agentFile.projectUuid();
+
+        return new AgentNeed(
+            agentProjectUuid == null ? projectUuid : agentProjectUuid, reader.require(agentFile.workflowUuid()),
+            agentFile.workflowLabel());
     }
 
     private static ApiCollectionNeed toApiCollectionNeed(NeedReader reader, ApiCollectionNeed need) {
@@ -400,7 +440,8 @@ final class AppContentFiles {
         return new AppFile(
             EXPORT_VERSION, appContent.uuid(), appContent.name(), appContent.description(), kind.name(),
             new NeedsFile(
-                workflowFiles, tables, new TreeMap<>(needs.connections()), new TreeMap<>(needs.apiCollections())));
+                workflowFiles, tables, new TreeMap<>(needs.connections()), new TreeMap<>(needs.apiCollections()),
+                toAgentFiles(needs.agents(), workflowLabels, projectUuid)));
     }
 
     private static Map<String, LinkNeed> toLinkFiles(Map<String, LinkNeed> links) {
@@ -482,6 +523,10 @@ final class AppContentFiles {
             reader.require(workflowFile.workflowUuid()), workflowFile.inputSchema(), workflowFile.outputSchema());
     }
 
+    private record AgentFile(
+        @Nullable UUID projectUuid, @Nullable String workflowUuid, @Nullable String workflowLabel) {
+    }
+
     private record AppFile(
         @Nullable Integer exportVersion, @Nullable String uuid, @Nullable String name, @Nullable String description,
         @Nullable String kind, @Nullable NeedsFile needs) {
@@ -548,7 +593,8 @@ final class AppContentFiles {
 
     private record NeedsFile(
         @Nullable Map<String, WorkflowFile> workflows, @Nullable Map<String, TableNeed> tables,
-        @Nullable Map<String, ConnectionNeed> connections, @Nullable Map<String, ApiCollectionNeed> apiCollections) {
+        @Nullable Map<String, ConnectionNeed> connections, @Nullable Map<String, ApiCollectionNeed> apiCollections,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable Map<String, AgentFile> agents) {
     }
 
     private record WorkflowFile(

@@ -13,6 +13,7 @@ export const SOURCE_REVIEW_POPOVER_CLASS_NAME = 'w-[min(56rem,calc(100vw-2rem))]
 type ProjectAppPublishReviewType = ProjectAppPublishReviewQuery['projectAppPublishReview'][number];
 
 const REVIEW_STATE_DESCRIPTIONS: Record<AppPublishReviewState, string> = {
+    [AppPublishReviewState.AgentMissing]: 'An agent it needs is not in the draft of the project.',
     [AppPublishReviewState.Changed]: 'Its draft changed since it was accepted.',
     [AppPublishReviewState.LeftOut]: 'Left out: its draft was never accepted.',
     [AppPublishReviewState.Published]: 'Published with the project.',
@@ -21,6 +22,10 @@ const REVIEW_STATE_DESCRIPTIONS: Record<AppPublishReviewState, string> = {
 };
 
 const ACKNOWLEDGE_LABELS: Partial<Record<AppPublishReviewState, {checkbox: string; consequence: string}>> = {
+    [AppPublishReviewState.AgentMissing]: {
+        checkbox: 'Publish anyway',
+        consequence: 'Allowing this publishes it anyway.',
+    },
     [AppPublishReviewState.Changed]: {
         checkbox: 'Publish with the last accepted version',
         consequence: 'Allowing this publishes it with the last accepted version.',
@@ -202,7 +207,9 @@ const ProjectAppPublishReview = ({
                     <ReviewRow
                         acknowledgedContentKeys={acknowledgedContentKeys}
                         key={
-                            review.state === AppPublishReviewState.WorkflowMissing
+                            [AppPublishReviewState.AgentMissing, AppPublishReviewState.WorkflowMissing].includes(
+                                review.state
+                            )
                                 ? `${review.appId}:${review.state}:${review.contentKey}`
                                 : `${review.appId}:${review.state}`
                         }

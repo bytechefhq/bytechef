@@ -20,10 +20,12 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.dto.AppCommitDTO;
 import com.bytechef.ee.automation.app.dto.AppDraftDTO;
+import com.bytechef.ee.automation.app.dto.AppNeedsUpdateDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppService.SourceAcceptance;
@@ -34,13 +36,16 @@ import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.UncheckedIOException;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -190,6 +195,23 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
         return updateNeedsAndReadDraft(appId, needs, needsAcceptance);
     }
 
+    @Override
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
+        "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public AppNeedsUpdateDTO updateNeeds(
+        long appId, AppNeeds needs, NeedsAcceptance needsAcceptance, boolean keepAgents) {
+
+        App updatedApp = saveTransactionTemplate.execute(
+            transactionStatus -> saveNeeds(appId, needs, needsAcceptance, keepAgents));
+
+        AppNeeds updatedNeeds = updatedApp.getNeeds();
+
+        Map<String, AgentNeed> keptAgents = keepAgents ? new TreeMap<>(updatedNeeds.agents()) : Map.of();
+
+        return new AppNeedsUpdateDTO(toAppDraftDTO(updatedApp), List.copyOf(keptAgents.keySet()));
+    }
+
     private static void checkAcceptedSourceUnchanged(App app, @Nullable String acceptedSourceSha256) {
         if (!Objects.equals(app.getAcceptedSourceHash(), acceptedSourceSha256)) {
             throw new ConfigurationException(
@@ -215,7 +237,9 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
 
         try {
             return readTransactionTemplate.execute(transactionStatus -> readDraftSource(app, assetFileId));
-        } catch (ConfigurationException | FileStorageException | UncheckedIOException exception) {
+        } catch (AccessDeniedException | ConfigurationException | FileStorageException
+            | UncheckedIOException exception) {
+
             Class<?> exceptionClass = exception.getClass();
 
             log.warn("The source draft of app {} cannot be read ({})", app.getId(), exceptionClass.getName());
@@ -278,11 +302,19 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
         return content;
     }
 
-    private App saveNeeds(long appId, AppNeeds needs, NeedsAcceptance needsAcceptance) {
+    private App saveNeeds(long appId, AppNeeds needs, NeedsAcceptance needsAcceptance, boolean keepAgents) {
         App app = lockAppInDraft(appId);
 
+        AppNeeds newNeeds = keepAgents ? withAgents(needs, Map.of()) : needs;
+
         AppNeeds normalizedNeeds = needsAcceptance == NeedsAcceptance.ACCEPT_KEEPING_REMOVED_WORKFLOWS
-            ? appNeedNormalizer.normalizeKeepingRemoved(app, needs) : appNeedNormalizer.normalize(app, needs);
+            ? appNeedNormalizer.normalizeKeepingRemoved(app, newNeeds) : appNeedNormalizer.normalize(app, newNeeds);
+
+        if (keepAgents) {
+            AppNeeds storedNeeds = app.getNeeds();
+
+            normalizedNeeds = withAgents(normalizedNeeds, storedNeeds.agents());
+        }
 
         App updatedApp = appService.updateNeeds(appId, normalizedNeeds);
 
@@ -309,9 +341,14 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
 
     private AppDraftDTO updateNeedsAndReadDraft(long appId, AppNeeds needs, NeedsAcceptance needsAcceptance) {
         App updatedApp = saveTransactionTemplate.execute(
-            transactionStatus -> saveNeeds(appId, needs, needsAcceptance));
+            transactionStatus -> saveNeeds(appId, needs, needsAcceptance, false));
 
         return toAppDraftDTO(updatedApp);
+    }
+
+    private static AppNeeds withAgents(AppNeeds needs, Map<String, AgentNeed> agents) {
+        return new AppNeeds(
+            needs.workflows(), needs.tables(), needs.connections(), needs.apiCollections(), agents);
     }
 
     private record DraftSource(@Nullable String sha256, boolean accepted) {

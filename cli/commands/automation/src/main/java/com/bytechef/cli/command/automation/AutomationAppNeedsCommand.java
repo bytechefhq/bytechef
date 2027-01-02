@@ -75,8 +75,9 @@ public class AutomationAppNeedsCommand {
         CommandContext commandContext,
         @Option(
             longName = "file",
-            description = "A JSON file with the needs: workflows, tables, connections and apiCollections, each keyed "
-                + "by its key. - reads standard input.") String file,
+            description = "A JSON file with the needs: workflows, tables, connections, apiCollections and "
+                + "agents, each keyed by its key. A file without agents keeps the app's agents, an empty agents object "
+                + "removes them. - reads standard input.") String file,
         @Option(
             longName = "connection",
             description = "Connection needs as key=component:version, comma separated or repeated.") String connection,
@@ -126,7 +127,16 @@ public class AutomationAppNeedsCommand {
                 AppCommandSupport.MANAGE_PERMISSION);
         }
 
-        new OutputRenderer(out).render(toDraftSummary(AppCommandSupport.required(appDraftModel, "the draft")), output);
+        DraftSummary draftSummary = toDraftSummary(AppCommandSupport.required(appDraftModel, "the draft"));
+
+        new OutputRenderer(out).render(draftSummary, output);
+
+        List<String> keptAgents = draftSummary.keptAgents();
+
+        if (file != null && !keptAgents.isEmpty()) {
+            err.println(
+                "Notice: the file does not mention agents. The app keeps: " + String.join(", ", keptAgents) + ".");
+        }
     }
 
     @Command(
@@ -184,9 +194,9 @@ public class AutomationAppNeedsCommand {
 
     @Command(
         name = "automation app preview set",
-        description = "Choose the tables, connections, API collections and workflow deployments the app's preview "
-            + "uses, and its sign-in, in DEVELOPMENT. Only accepted needs can be filled. Choices not passed stay as "
-            + "they are.")
+        description = "Choose the tables, connections, API collections and the deployments of workflows and agents "
+            + "the app's preview uses, and its sign-in, in DEVELOPMENT. Only accepted needs can be filled. Choices "
+            + "not passed stay as they are.")
     public void previewSet(
         CommandContext commandContext,
         @Option(
@@ -201,6 +211,9 @@ public class AutomationAppNeedsCommand {
             longName = "api-collection",
             description = "API collections as key=apiCollectionId, comma separated or repeated.") String apiCollection,
         @Option(
+            longName = "agent-deployment",
+            description = "Agents of other projects as key=projectDeploymentId, comma separated or repeated.") String agentDeployment,
+        @Option(
             longName = "workflow-deployment",
             description = "The project deployment whose workflows the preview calls.") Long workflowDeployment,
         @Option(longName = "sign-in", description = "NONE, OPTIONAL or REQUIRED.") String signIn,
@@ -214,29 +227,31 @@ public class AutomationAppNeedsCommand {
         previewSet(
             joinValues(commandContext, "table"), joinValues(commandContext, "deployment"),
             joinValues(commandContext, "connection"), joinValues(commandContext, "api-collection"),
-            workflowDeployment, signIn, appId, profile, host, token, environment, output);
+            joinValues(commandContext, "agent-deployment"), workflowDeployment, signIn, appId, profile, host, token,
+            environment, output);
     }
 
     void previewSet(
-        String table, String deployment, String connection, String apiCollection, Long workflowDeployment,
-        String signIn, Long appId, String profile, String host, String token, String environment, String output) {
+        String table, String deployment, String connection, String apiCollection, String agentDeployment,
+        Long workflowDeployment, String signIn, Long appId, String profile, String host, String token,
+        String environment, String output) {
 
         CliConfig config = AppCommandSupport.resolveDevelopment(
             configPath, environmentVariables, profile, host, token, environment, null);
         long resolvedAppId = AppCommandSupport.locateApp(workingDirectory, appId, config)
             .appId();
         boolean choicesGiven = table != null || deployment != null || connection != null || apiCollection != null
-            || workflowDeployment != null;
+            || agentDeployment != null || workflowDeployment != null;
 
         if (!choicesGiven && signIn == null) {
             throw new CliException(
                 1, "Pass at least one of --table, --deployment, --connection, --api-collection, "
-                    + "--workflow-deployment and --sign-in.");
+                    + "--agent-deployment, --workflow-deployment and --sign-in.");
         }
 
         AppNeedChoicesModel requestedChoices = new AppNeedChoicesModel();
 
-        addChoices(requestedChoices, table, deployment, connection, apiCollection);
+        addChoices(requestedChoices, table, deployment, connection, apiCollection, agentDeployment);
 
         AppUserAuthModeModel userAuthMode = signIn == null ? null : parseSignIn(signIn);
         AppPreviewModel appPreviewModel = null;
@@ -285,7 +300,7 @@ public class AutomationAppNeedsCommand {
     @Command(
         name = "automation app confirm",
         description = "Confirm the needs of the app in a project deployment for a project version, filling each need "
-            + "with what --table, --deployment, --connection and --api-collection choose.")
+            + "with what --table, --deployment, --connection, --api-collection and --agent-deployment choose.")
     public void confirm(
         CommandContext commandContext,
         @Option(longName = "project-deployment", required = true) Long projectDeploymentId,
@@ -301,6 +316,9 @@ public class AutomationAppNeedsCommand {
         @Option(
             longName = "api-collection",
             description = "API collections as key=apiCollectionId, comma separated or repeated.") String apiCollection,
+        @Option(
+            longName = "agent-deployment",
+            description = "Agents of other projects as key=projectDeploymentId, comma separated or repeated.") String agentDeployment,
         @Option(longName = "app-id") Long appId,
         @Option(longName = "profile") String profile,
         @Option(longName = "host") String host,
@@ -311,12 +329,14 @@ public class AutomationAppNeedsCommand {
         confirm(
             projectDeploymentId, version, joinValues(commandContext, "table"),
             joinValues(commandContext, "deployment"), joinValues(commandContext, "connection"),
-            joinValues(commandContext, "api-collection"), appId, profile, host, token, environment, output);
+            joinValues(commandContext, "api-collection"), joinValues(commandContext, "agent-deployment"), appId,
+            profile, host, token, environment, output);
     }
 
     void confirm(
         Long projectDeploymentId, Integer version, String table, String deployment, String connection,
-        String apiCollection, Long appId, String profile, String host, String token, String environment,
+        String apiCollection, String agentDeployment, Long appId, String profile, String host, String token,
+        String environment,
         String output) {
 
         CliConfig config = AppCommandSupport.resolve(
@@ -326,7 +346,7 @@ public class AutomationAppNeedsCommand {
             appLocation, projectDeploymentId, null, config);
         AppNeedChoicesModel appNeedChoicesModel = new AppNeedChoicesModel();
 
-        addChoices(appNeedChoicesModel, table, deployment, connection, apiCollection);
+        addChoices(appNeedChoicesModel, table, deployment, connection, apiCollection, agentDeployment);
 
         AppNeedsConfirmationModel appNeedsConfirmationModel = new AppNeedsConfirmationModel();
 
@@ -465,12 +485,14 @@ public class AutomationAppNeedsCommand {
 
     private static void addChoices(
         AppNeedChoicesModel appNeedChoicesModel, String table, String deployment, String connection,
-        String apiCollection) {
+        String apiCollection, String agentDeployment) {
 
         parseIds("--table", table).forEach(appNeedChoicesModel::putTablesItem);
         parseIds("--deployment", deployment).forEach(appNeedChoicesModel::putProjectDeploymentsItem);
         parseIds("--connection", connection).forEach(appNeedChoicesModel::putConnectionsItem);
         parseIds("--api-collection", apiCollection).forEach(appNeedChoicesModel::putApiCollectionsItem);
+        parseIds("--agent-deployment", agentDeployment).forEach(
+            appNeedChoicesModel::putAgentProjectDeploymentIdsItem);
     }
 
     private static Long getWorkflowProjectDeploymentId(CliConfig config, long appId) throws ApiException {
@@ -583,7 +605,8 @@ public class AutomationAppNeedsCommand {
         return new DraftSummary(
             appDraftModel.getAppId(), AppCommandSupport.valueOf(appDraftModel.getKind()),
             appDraftModel.getNeedsAccepted(), appDraftModel.getAccepted(), appDraftModel.getGitRef(),
-            appDraftModel.getGitCommitSha(), appDraftModel.getNeeds());
+            appDraftModel.getGitCommitSha(), appDraftModel.getNeeds(),
+            AppCommandSupport.nullToEmpty(appDraftModel.getKeptAgents()));
     }
 
     private static PreviewSummary toPreviewSummary(AppPreviewModel appPreviewModel) {
@@ -607,7 +630,7 @@ public class AutomationAppNeedsCommand {
         }, justification = "Rendered once as the command's output.")
     public record DraftSummary(
         Long appId, String kind, Boolean needsAccepted, Boolean accepted, String gitRef, String gitCommitSha,
-        AppNeedsModel needs) {
+        AppNeedsModel needs, List<String> keptAgents) {
     }
 
     public record PreviewSummary(

@@ -38,7 +38,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-25T13:00:31.593025+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-30T12:21:43.703992+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
 @Tag(name = "app-need", description = "The Automation App Confirmed Needs Management Public API")
 public interface AppNeedApi {
@@ -109,7 +109,7 @@ public interface AppNeedApi {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"appInstanceId\" : 6, \"needs\" : [ { \"kind\" : \"API_COLLECTION\", \"key\" : \"key\", \"needHash\" : \"needHash\", \"need\" : { \"key\" : \"\" }, \"fillingId\" : 1, \"usedByLiveVersion\" : true, \"liveNeeds\" : [ { \"key\" : \"\" }, { \"key\" : \"\" } ] }, { \"kind\" : \"API_COLLECTION\", \"key\" : \"key\", \"needHash\" : \"needHash\", \"need\" : { \"key\" : \"\" }, \"fillingId\" : 1, \"usedByLiveVersion\" : true, \"liveNeeds\" : [ { \"key\" : \"\" }, { \"key\" : \"\" } ] } ] }";
+                    String exampleString = "{ \"appInstanceId\" : 6, \"needs\" : [ { \"kind\" : \"AGENT\", \"key\" : \"key\", \"needHash\" : \"needHash\", \"need\" : { \"key\" : \"\" }, \"fillingId\" : 1, \"usedByLiveVersion\" : true, \"liveNeeds\" : [ { \"key\" : \"\" }, { \"key\" : \"\" } ] }, { \"kind\" : \"AGENT\", \"key\" : \"key\", \"needHash\" : \"needHash\", \"need\" : { \"key\" : \"\" }, \"fillingId\" : 1, \"usedByLiveVersion\" : true, \"liveNeeds\" : [ { \"key\" : \"\" }, { \"key\" : \"\" } ] } ] }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }
@@ -209,7 +209,7 @@ public interface AppNeedApi {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"appInstanceId\" : 6, \"needs\" : [ { \"kind\" : \"API_COLLECTION\", \"key\" : \"key\", \"needHash\" : \"needHash\", \"need\" : { \"key\" : \"\" }, \"fillingId\" : 1, \"usedByLiveVersion\" : true, \"liveNeeds\" : [ { \"key\" : \"\" }, { \"key\" : \"\" } ] }, { \"kind\" : \"API_COLLECTION\", \"key\" : \"key\", \"needHash\" : \"needHash\", \"need\" : { \"key\" : \"\" }, \"fillingId\" : 1, \"usedByLiveVersion\" : true, \"liveNeeds\" : [ { \"key\" : \"\" }, { \"key\" : \"\" } ] } ] }";
+                    String exampleString = "{ \"appInstanceId\" : 6, \"needs\" : [ { \"kind\" : \"AGENT\", \"key\" : \"key\", \"needHash\" : \"needHash\", \"need\" : { \"key\" : \"\" }, \"fillingId\" : 1, \"usedByLiveVersion\" : true, \"liveNeeds\" : [ { \"key\" : \"\" }, { \"key\" : \"\" } ] }, { \"kind\" : \"AGENT\", \"key\" : \"key\", \"needHash\" : \"needHash\", \"need\" : { \"key\" : \"\" }, \"fillingId\" : 1, \"usedByLiveVersion\" : true, \"liveNeeds\" : [ { \"key\" : \"\" }, { \"key\" : \"\" } ] } ] }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }
@@ -311,7 +311,7 @@ public interface AppNeedApi {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "[ { \"kind\" : \"API_COLLECTION\", \"key\" : \"key\", \"needHash\" : \"needHash\", \"need\" : { \"key\" : \"\" }, \"label\" : \"label\", \"linkColumn\" : \"linkColumn\" }, { \"kind\" : \"API_COLLECTION\", \"key\" : \"key\", \"needHash\" : \"needHash\", \"need\" : { \"key\" : \"\" }, \"label\" : \"label\", \"linkColumn\" : \"linkColumn\" } ]";
+                    String exampleString = "[ { \"kind\" : \"AGENT\", \"key\" : \"key\", \"needHash\" : \"needHash\", \"need\" : { \"key\" : \"\" }, \"label\" : \"label\", \"linkColumn\" : \"linkColumn\" }, { \"kind\" : \"AGENT\", \"key\" : \"key\", \"needHash\" : \"needHash\", \"need\" : { \"key\" : \"\" }, \"label\" : \"label\", \"linkColumn\" : \"linkColumn\" } ]";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }

@@ -91,7 +91,7 @@ public class AppConfirmedNeedsFacadeImpl implements AppConfirmedNeedsFacade {
         App app = appService.getApp(appInstance.getAppId());
         AppVersion appVersion = getAppVersion(appInstance, projectVersion);
 
-        appNeedFillings.fill(app, appInstance, appVersion.getNeeds(), choices, true);
+        appNeedFillings.fill(app, appInstance, appVersion.getNeeds(), choices, projectVersion);
 
         List<AppNeeds> liveNeeds = getLiveNeeds(appInstance);
 

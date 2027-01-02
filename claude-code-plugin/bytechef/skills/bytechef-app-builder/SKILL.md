@@ -155,6 +155,8 @@ live on the app's draft and ship with the project's next version.
   }
   ```
 
+- A person can add AI agents to the app in ByteChef (`agents` in the needs). The app cannot show a chat yet, so don't add
+  one yourself. A file without `agents` keeps them and the command names them; an empty `agents` object removes them.
 - A table need names the data table, the columns the app may read with their types, the operations (`READ`, `CREATE`,
   `UPDATE`, `DELETE`) and the columns it may write. For example, requests that each belong to the person who made them:
 
@@ -294,7 +296,7 @@ A version of the app is written when its project is published, with the commit s
 that creates one. `bytechef automation project publish` takes `--app-commit <full sha>` and `--app-ref <branch>` to set it in the same run.
 
 An app that was never accepted is left out of the version, and the command names it. Publishing stops when an app
-changed since it was accepted, or when an app needs a workflow the version does not have. `--allow-outdated-content` and `--allow-missing-workflows` read the project's publish review,
+changed since it was accepted, or when an app needs a workflow or an agent the version does not have. `--allow-outdated-content` and `--allow-missing-workflows` read the project's publish review,
 print each app affected and acknowledge exactly those apps; pass them only when the person agreed. With
 `--allow-outdated-content` the version gets the app as it was last accepted: the changes made since are left out.
 An app whose source the AI Hub assistant wrote and nobody has read (`SOURCE_UNREAD`) also stops the publish, and no option

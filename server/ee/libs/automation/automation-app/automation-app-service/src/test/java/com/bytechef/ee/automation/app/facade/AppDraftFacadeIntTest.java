@@ -42,6 +42,7 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.dto.AppCommitDTO;
 import com.bytechef.ee.automation.app.dto.AppDraftDTO;
+import com.bytechef.ee.automation.app.dto.AppNeedsUpdateDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
@@ -879,11 +880,21 @@ class AppDraftFacadeIntTest {
         stubAgentView(false);
 
         for (UUID projectUuid : List.of(PROJECT_UUID, OTHER_PROJECT_UUID)) {
-            assertThatThrownBy(() -> appDraftFacade.updateNeeds(appId, agentNeeds(projectUuid)))
-                .hasMessage("Project %s not found".formatted(projectUuid));
+            assertThatThrownBy(() -> appDraftFacade.updateNeeds(appId, agentNeeds(projectUuid))).hasMessage(
+                "Agent 'helper' (Order helper) cannot be used by an app: you do not have the right to see the agents of "
+                    +
+                    "its project (AGENT_VIEW)");
             assertErrorType(
-                () -> appDraftFacade.updateNeeds(appId, agentNeeds(projectUuid)), AppErrorType.APP_PROJECT_NOT_FOUND);
+                () -> appDraftFacade.updateNeeds(appId, agentNeeds(projectUuid)), AppErrorType.APP_AGENT_NOT_BINDABLE);
         }
+
+        stubVisibleProjectIds(Set.of(PROJECT_ID));
+
+        assertThatThrownBy(() -> appDraftFacade.updateNeeds(appId, agentNeeds(OTHER_PROJECT_UUID)))
+            .hasMessage("Project %s not found".formatted(OTHER_PROJECT_UUID));
+        assertErrorType(
+            () -> appDraftFacade.updateNeeds(appId, agentNeeds(OTHER_PROJECT_UUID)),
+            AppErrorType.APP_PROJECT_NOT_FOUND);
 
         AppDraftDTO appDraft = appDraftFacade.getDraft(appId);
 
@@ -926,7 +937,7 @@ class AppDraftFacadeIntTest {
 
         assertErrorType(
             () -> appDraftFacade.updateNeeds(appId, agentNeeds("assistant", agentNeed)),
-            AppErrorType.APP_PROJECT_NOT_FOUND);
+            AppErrorType.APP_AGENT_NOT_BINDABLE);
     }
 
     @Test
@@ -979,12 +990,52 @@ class AppDraftFacadeIntTest {
 
         removeAgent();
 
+        assertThatThrownBy(() -> appDraftFacade.updateNeeds(appId, agentNeeds(PROJECT_UUID))).hasMessage(
+            "Agent 'helper' (Order helper) cannot be used by an app: there is no such agent in the project");
         assertErrorType(
             () -> appDraftFacade.updateNeeds(appId, agentNeeds(PROJECT_UUID)), AppErrorType.APP_AGENT_NOT_BINDABLE);
 
         AppDraftDTO appDraft = appDraftFacade.updateNeeds(appId, AppNeeds.empty());
 
         assertThat(appDraft.needs()).isEqualTo(AppNeeds.empty());
+    }
+
+    @Test
+    void testKeepAgents() {
+        AgentNeed otherAgentNeed = new AgentNeed(OTHER_PROJECT_UUID, AGENT_UUID, "Order helper");
+        AgentNeed ownAgentNeed = new AgentNeed(PROJECT_UUID, AGENT_UUID, "Order helper");
+        Map<String, AgentNeed> agentNeeds = Map.of("other", otherAgentNeed, "helper", ownAgentNeed);
+        TableNeed tableNeed = newTableNeed(COLUMNS, null, List.of("item"), Map.of());
+
+        AppNeeds needsWithoutAgents = new AppNeeds(
+            Map.of(), Map.of("stock", tableNeed), Map.of(), Map.of(), Map.of());
+
+        appDraftFacade.updateNeeds(appId, new AppNeeds(Map.of(), Map.of(), Map.of(), Map.of(), agentNeeds));
+
+        stubAgentView(false);
+        stubVisibleProjectIds(Set.of(PROJECT_ID));
+        removeAgent();
+
+        AppNeedsUpdateDTO appNeedsUpdate = appDraftFacade.updateNeeds(
+            appId, needsWithoutAgents, NeedsAcceptance.LEAVE_UNACCEPTED, true);
+
+        AppDraftDTO appDraft = appNeedsUpdate.draft();
+
+        AppNeeds needs = appDraft.needs();
+
+        assertThat(needs.agents()).isEqualTo(agentNeeds);
+        assertThat(needs.tables()).containsOnlyKeys("stock");
+        assertThat(appNeedsUpdate.keptAgents()).containsExactly("helper", "other");
+
+        AppNeedsUpdateDTO removingUpdate = appDraftFacade.updateNeeds(
+            appId, needsWithoutAgents, NeedsAcceptance.LEAVE_UNACCEPTED, false);
+
+        AppDraftDTO draftWithoutAgents = removingUpdate.draft();
+
+        AppNeeds remainingNeeds = draftWithoutAgents.needs();
+
+        assertThat(remainingNeeds.agents()).isEmpty();
+        assertThat(removingUpdate.keptAgents()).isEmpty();
     }
 
     @Test
@@ -1116,7 +1167,7 @@ class AppDraftFacadeIntTest {
         AppNeeds needs = agentNeeds(new AgentNeed(projectUuid, workflowUuid, null));
 
         assertThatThrownBy(() -> appDraftFacade.updateNeeds(appId, needs)).hasMessage(
-            "Agent %s cannot be used by an app: there is no such agent in the project".formatted(workflowUuid));
+            "Agent 'helper' cannot be used by an app: there is no such agent in the project");
         assertErrorType(() -> appDraftFacade.updateNeeds(appId, needs), AppErrorType.APP_AGENT_NOT_BINDABLE);
     }
 

@@ -52,6 +52,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -191,6 +192,30 @@ class AppDraftFacadeTest {
         assertThat(appDraft.accepted()).isFalse();
 
         verify(assetFileFacade, never()).downloadContent(anyLong());
+    }
+
+    @Test
+    void testDraftWhoseSourceTheCallerMayNotReadIsShownWithoutIt() {
+        when(assetFileFacade.findByIdInWorkspace(ASSET_FILE_ID, WORKSPACE_ID))
+            .thenThrow(new AccessDeniedException("Access Denied"));
+
+        AppDraftDTO appDraft = appDraftFacade.getDraft(APP_ID);
+
+        assertThat(appDraft.sourceSha256()).isNull();
+        assertThat(appDraft.accepted()).isFalse();
+    }
+
+    @Test
+    void testSavedNeedsAreAnsweredToACallerWhoMayNotReadTheSource() {
+        when(appService.updateNeeds(APP_ID, AppNeeds.empty())).thenReturn(app);
+        when(assetFileFacade.findByIdInWorkspace(ASSET_FILE_ID, WORKSPACE_ID))
+            .thenThrow(new AccessDeniedException("Access Denied"));
+
+        assertThat(appDraftFacade.updateNeeds(APP_ID, AppNeeds.empty())
+            .sourceSha256()).isNull();
+        assertThat(appDraftFacade.updateNeeds(APP_ID, AppNeeds.empty(), AppDraftFacade.NeedsAcceptance.ACCEPT, true)
+            .draft()
+            .sourceSha256()).isNull();
     }
 
     private static void assertErrorType(ThrowingCallable throwingCallable, AppErrorType appErrorType) {

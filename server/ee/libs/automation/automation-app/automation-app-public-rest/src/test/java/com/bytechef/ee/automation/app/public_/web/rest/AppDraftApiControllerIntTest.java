@@ -8,7 +8,9 @@
 package com.bytechef.ee.automation.app.public_.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -21,10 +23,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.dto.AppCommitDTO;
 import com.bytechef.ee.automation.app.dto.AppDraftDTO;
+import com.bytechef.ee.automation.app.dto.AppNeedsUpdateDTO;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
@@ -53,6 +57,7 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 /**
  * @version ee
@@ -119,6 +124,7 @@ class AppDraftApiControllerIntTest {
         mockMvc.perform(get("/v1/apps/1/draft").header("X-Environment", "DEVELOPMENT"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.appId").value(1))
+            .andExpect(jsonPath("$.keptAgents").value(nullValue()))
             .andExpect(jsonPath("$.kind").value("STANDALONE"))
             .andExpect(jsonPath("$.needsAccepted").value(true))
             .andExpect(jsonPath("$.needs.connections.crm.componentName").value("hubspot"))
@@ -133,7 +139,7 @@ class AppDraftApiControllerIntTest {
 
     @Test
     void testUpdateAppNeedsWithAcceptAcceptsTheNeeds() throws Exception {
-        when(appDraftFacade.updateNeeds(eq(1L), any(), any())).thenReturn(draftDto());
+        when(appDraftFacade.updateNeeds(eq(1L), any(), any(), anyBoolean())).thenReturn(updateDto(draftDto()));
 
         mockMvc
             .perform(
@@ -145,7 +151,7 @@ class AppDraftApiControllerIntTest {
 
         ArgumentCaptor<AppNeeds> needsCaptor = ArgumentCaptor.forClass(AppNeeds.class);
 
-        verify(appDraftFacade).updateNeeds(eq(1L), needsCaptor.capture(), eq(NeedsAcceptance.ACCEPT));
+        verify(appDraftFacade).updateNeeds(eq(1L), needsCaptor.capture(), eq(NeedsAcceptance.ACCEPT), eq(true));
 
         AppNeeds needs = needsCaptor.getValue();
 
@@ -171,7 +177,7 @@ class AppDraftApiControllerIntTest {
 
     @Test
     void testUpdateAppNeedsWithoutAcceptLeavesThemUnaccepted() throws Exception {
-        when(appDraftFacade.updateNeeds(eq(1L), any(), any())).thenReturn(draftDto());
+        when(appDraftFacade.updateNeeds(eq(1L), any(), any(), anyBoolean())).thenReturn(updateDto(draftDto()));
 
         mockMvc
             .perform(
@@ -180,14 +186,16 @@ class AppDraftApiControllerIntTest {
                     .content(needsBody(false)))
             .andExpect(status().isOk());
 
-        verify(appDraftFacade).updateNeeds(eq(1L), any(), eq(NeedsAcceptance.LEAVE_UNACCEPTED));
+        verify(appDraftFacade).updateNeeds(eq(1L), any(), eq(NeedsAcceptance.LEAVE_UNACCEPTED), eq(true));
     }
 
     @ParameterizedTest(name = "{0} becomes {1}")
     @CsvSource(delimiter = '|', value = {
         "\"total\": \"number\" | \"total\": \"money\"", "\"total\": \"number\" | \"total\": null",
         "\"PROJECT_UUID\" | \"not-a-uuid\"", "[\"getContact\"] | [null]",
-        "{\"type\": \"CALLER_ID\"} | null", "\"apiCollections\": {} | \"apiCollections\": {\"orders\": null}"
+        "{\"type\": \"CALLER_ID\"} | null", "\"apiCollections\": {} | \"apiCollections\": {\"orders\": null}",
+        "\"apiCollections\": {} | \"agents\": {\"helper\": null}",
+        "\"apiCollections\": {} | \"agents\": {\"helper\": {\"projectUuid\": \"x\", \"workflowUuid\": \"a\"}}"
     })
     void testUpdateAppNeedsThatAreNotValidIs400(String valid, String invalid) throws Exception {
         mockMvc
@@ -208,7 +216,8 @@ class AppDraftApiControllerIntTest {
 
         AppNeeds needs = new AppNeeds(Map.of(), Map.of("orders", fileNeed), Map.of(), Map.of());
 
-        when(appDraftFacade.updateNeeds(1L, needs, NeedsAcceptance.LEAVE_UNACCEPTED)).thenReturn(draftDto(needs));
+        when(appDraftFacade.updateNeeds(1L, needs, NeedsAcceptance.LEAVE_UNACCEPTED, true))
+            .thenReturn(updateDto(draftDto(needs)));
 
         mockMvc
             .perform(
@@ -225,7 +234,7 @@ class AppDraftApiControllerIntTest {
 
     @Test
     void testUpdateAppNeedsKeepsTheLinks() throws Exception {
-        when(appDraftFacade.updateNeeds(eq(1L), any(), any())).thenReturn(draftDto());
+        when(appDraftFacade.updateNeeds(eq(1L), any(), any(), anyBoolean())).thenReturn(updateDto(draftDto()));
 
         mockMvc
             .perform(
@@ -238,7 +247,7 @@ class AppDraftApiControllerIntTest {
 
         verify(appDraftFacade).updateNeeds(
             1L, new AppNeeds(Map.of(), Map.of("orders", expectedNeed), Map.of(), Map.of()),
-            NeedsAcceptance.LEAVE_UNACCEPTED);
+            NeedsAcceptance.LEAVE_UNACCEPTED, true);
     }
 
     @ParameterizedTest(name = "{2}")
@@ -289,7 +298,7 @@ class AppDraftApiControllerIntTest {
 
     @Test
     void testUpdateAppNeedsReadsNullListsAsEmpty() throws Exception {
-        when(appDraftFacade.updateNeeds(eq(1L), any(), any())).thenReturn(draftDto());
+        when(appDraftFacade.updateNeeds(eq(1L), any(), any(), anyBoolean())).thenReturn(updateDto(draftDto()));
 
         String connections = """
             {"connections": {"crm": {"componentName": "hubspot", "connectionVersion": 1, "actionNames": null,
@@ -311,7 +320,48 @@ class AppDraftApiControllerIntTest {
             Map.of("crm", new ConnectionNeed("hubspot", 1, List.of(), List.of(), false, List.of())),
             Map.of("orders", new ApiCollectionNeed("Orders", List.of())));
 
-        verify(appDraftFacade).updateNeeds(1L, expectedNeeds, NeedsAcceptance.LEAVE_UNACCEPTED);
+        verify(appDraftFacade).updateNeeds(1L, expectedNeeds, NeedsAcceptance.LEAVE_UNACCEPTED, true);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+        "{}", "{\"agents\": null}"
+    })
+    void testNeedsThatDoNotMentionAgentsKeepThem(String needs) throws Exception {
+        AppNeedsUpdateDTO appNeedsUpdate = new AppNeedsUpdateDTO(
+            draftDto(agentNeeds("Order helper")), List.of("helper"));
+
+        when(appDraftFacade.updateNeeds(1L, AppNeeds.empty(), NeedsAcceptance.LEAVE_UNACCEPTED, true))
+            .thenReturn(appNeedsUpdate);
+
+        updateNeeds(needs)
+            .andExpect(jsonPath("$.keptAgents.length()").value(1))
+            .andExpect(jsonPath("$.keptAgents[0]").value("helper"))
+            .andExpect(jsonPath("$.needs.agents.helper.projectUuid").value(PROJECT_UUID))
+            .andExpect(jsonPath("$.needs.agents.helper.workflowUuid").value("agent-1"))
+            .andExpect(jsonPath("$.needs.agents.helper.label").value("Order helper"));
+    }
+
+    @Test
+    void testEmptyAgentsRemoveThem() throws Exception {
+        when(appDraftFacade.updateNeeds(1L, AppNeeds.empty(), NeedsAcceptance.LEAVE_UNACCEPTED, false))
+            .thenReturn(updateDto(draftDto(AppNeeds.empty())));
+
+        updateNeeds("{\"agents\": {}}")
+            .andExpect(jsonPath("$.keptAgents.length()").value(0))
+            .andExpect(jsonPath("$.needs.agents").doesNotHaveJsonPath());
+    }
+
+    @Test
+    void testNeedsWithAgentsReplaceThem() throws Exception {
+        when(appDraftFacade.updateNeeds(1L, agentNeeds(null), NeedsAcceptance.LEAVE_UNACCEPTED, false))
+            .thenReturn(updateDto(draftDto(agentNeeds("Order helper"))));
+
+        updateNeeds("""
+            {"agents": {"helper": {"projectUuid": "%s", "workflowUuid": "agent-1", "label": "ignored"}}} \
+            """.formatted(PROJECT_UUID))
+            .andExpect(jsonPath("$.keptAgents.length()").value(0))
+            .andExpect(jsonPath("$.needs.agents.helper.label").value("Order helper"));
     }
 
     @Test
@@ -357,6 +407,25 @@ class AppDraftApiControllerIntTest {
             .andExpect(status().isForbidden());
 
         verifyNoInteractions(appDraftFacade);
+    }
+
+    private ResultActions updateNeeds(String needs) throws Exception {
+        return mockMvc
+            .perform(
+                put("/v1/apps/1/draft/needs").header("X-Environment", "DEVELOPMENT")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"needs\": " + needs + "}"))
+            .andExpect(status().isOk());
+    }
+
+    private static AppNeeds agentNeeds(String label) {
+        return new AppNeeds(
+            Map.of(), Map.of(), Map.of(), Map.of(),
+            Map.of("helper", new AgentNeed(UUID.fromString(PROJECT_UUID), "agent-1", label)));
+    }
+
+    private static AppNeedsUpdateDTO updateDto(AppDraftDTO appDraft) {
+        return new AppNeedsUpdateDTO(appDraft, List.of());
     }
 
     private static String needsBody(boolean accept) {

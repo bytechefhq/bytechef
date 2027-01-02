@@ -1,3 +1,6 @@
+import {AppAgentType} from '@/pages/automation/apps/hooks/useAppAgents';
+import {toAgentAbilities, toAgentTool, toAppAgent} from '@/pages/automation/apps/tests/appAgentFixtures';
+import {AppAgentSource, AppAgentState, AppNeedChoicesInput} from '@/shared/middleware/graphql';
 import {
     mockScrollIntoView,
     render,
@@ -13,8 +16,13 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import AppNeedsConfirmDialog from '../AppNeedsConfirmDialog';
 
 const hoisted = vi.hoisted(() => ({
+    agentsFailing: false,
+    agentsRefetchFailing: false,
+    appInstanceAgents: [] as AppAgentType[],
+    bindableAgents: [] as Record<string, unknown>[],
     dataTables: [] as {baseName: string; columns: {name: string; type: string}[]; id: string}[],
     failing: false,
+    getInstanceAgents: undefined as ((choices?: AppNeedChoicesInput) => AppAgentType[]) | undefined,
     listScopes: {
         apiCollections: true,
         connections: true,
@@ -25,6 +33,7 @@ const hoisted = vi.hoisted(() => ({
         projects: true,
         tables: true,
     },
+    refetchInstanceAgents: vi.fn(),
 }));
 
 vi.mock('@/pages/automation/apps/hooks/useAppNeedListScopes', () => ({
@@ -33,6 +42,8 @@ vi.mock('@/pages/automation/apps/hooks/useAppNeedListScopes', () => ({
 
 vi.mock('@/shared/middleware/graphql', async () => ({
     ...(await vi.importActual<Record<string, unknown>>('@/shared/middleware/graphql')),
+    useAppAgentsQuery: vi.fn(() => ({data: undefined, isError: false})),
+    useAppBindableAgentsQuery: vi.fn(() => ({data: {appBindableAgents: hoisted.bindableAgents}, isError: false})),
     useAppConfirmedNeedsQuery: vi.fn(() => ({
         data: {
             appConfirmedNeeds: {
@@ -50,6 +61,15 @@ vi.mock('@/shared/middleware/graphql', async () => ({
             },
         },
     })),
+    useAppInstanceAgentsQuery: vi.fn(({choices}: {choices?: AppNeedChoicesInput}) =>
+        hoisted.agentsFailing
+            ? {data: undefined, isError: true, refetch: hoisted.refetchInstanceAgents}
+            : {
+                  data: {appInstanceAgents: hoisted.getInstanceAgents?.(choices) ?? hoisted.appInstanceAgents},
+                  isError: hoisted.agentsRefetchFailing,
+                  refetch: hoisted.refetchInstanceAgents,
+              }
+    ),
     useConfirmAppNeedsMutation: vi.fn(),
     useDataTablesQuery: vi.fn((_variables: unknown, options: {enabled?: boolean}) => ({
         data: options?.enabled === false || hoisted.failing ? undefined : {dataTables: hoisted.dataTables},
@@ -103,13 +123,28 @@ vi.mock('@/ee/shared/mutations/automation/apiCollections.queries', () => ({
     })),
 }));
 
-const {AppHostingTarget, AppNeedKind, AppUserAuthMode, useConfirmAppNeedsMutation, useDataTablesQuery} =
-    await import('@/shared/middleware/graphql');
+const {
+    AppHostingTarget,
+    AppNeedKind,
+    AppUserAuthMode,
+    useAppInstanceAgentsQuery,
+    useConfirmAppNeedsMutation,
+    useDataTablesQuery,
+} = await import('@/shared/middleware/graphql');
+
+const OTHER_DEPLOYMENT_TEXT = 'The deployment that is chosen for this agent can have other tools.';
+
+const bindableAgent = (
+    projectDeploymentId: string,
+    projectDeploymentName: string,
+    workflowUuid = 'support-agent',
+    projectUuid = 'project-4'
+) => ({projectDeploymentId, projectDeploymentName, projectName: 'Shared', projectUuid, workflowUuid});
 
 const confirmMutation = stubMutation(vi.mocked(useConfirmAppNeedsMutation));
 
 const appInstance: ComponentProps<typeof AppNeedsConfirmDialog>['appInstance'] = {
-    app: {name: 'Customer portal'},
+    app: {id: '2', name: 'Customer portal'},
     environmentId: '2',
     hostingTarget: AppHostingTarget.Bytechef,
     id: '13',
@@ -174,6 +209,8 @@ const chooseOption = async (comboboxName: string, optionText: string) => {
     await userEvent.click(await screen.findByText(optionText));
 };
 
+const NOT_LOADED_TEXT = 'The needs can be confirmed when what the agents can do is shown here. It could not be loaded.';
+
 describe('AppNeedsConfirmDialog', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -185,6 +222,11 @@ describe('AppNeedsConfirmDialog', () => {
             {baseName: 'Inventory', columns: [], id: '40'},
             {baseName: 'stock', columns: [], id: '42'},
         ];
+        hoisted.agentsFailing = false;
+        hoisted.agentsRefetchFailing = false;
+        hoisted.appInstanceAgents = [];
+        hoisted.bindableAgents = [bindableAgent('91', 'Shared Production')];
+        hoisted.getInstanceAgents = undefined;
         hoisted.failing = false;
         hoisted.listScopes = {
             apiCollections: true,
@@ -202,6 +244,243 @@ describe('AppNeedsConfirmDialog', () => {
             Element.prototype.setPointerCapture = vi.fn();
             Element.prototype.releasePointerCapture = vi.fn();
         }
+    });
+
+    describe('with agents', () => {
+        const agentNeed = (key: string, projectUuid: string) => ({
+            ...workflowNeed(key, projectUuid),
+            kind: AppNeedKind.Agent,
+            label: `agent ${key}`,
+            need: {label: `${key} agent`, projectUuid, workflowUuid: `${key}-agent`},
+        });
+
+        it('confirms an agent of the own project without a choice and another one with its deployment', async () => {
+            renderDialog(true, [agentNeed('dunning', 'project-3'), agentNeed('support', 'project-4')]);
+
+            const ownItem = screen.getByRole('listitem', {name: 'agent "dunning"'});
+
+            expect(within(ownItem).getByText('Runs in this deployment.')).toBeInTheDocument();
+            expect(within(ownItem).queryByRole('combobox')).not.toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+            expect(
+                screen.getByText('The agent is in the project Shared: choose its deployment in Production.')
+            ).toBeInTheDocument();
+
+            await chooseOption('Agent deployment for "support"', 'Shared Production');
+            await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+
+            expect(confirmMutation.mutate).toHaveBeenCalledWith({
+                appInstanceId: '13',
+                choices: {
+                    agents: [{id: '91', key: 'support'}],
+                    apiCollections: [],
+                    connections: [],
+                    projectDeployments: [],
+                    tables: [],
+                },
+                projectVersion: 8,
+            });
+        });
+
+        it('confirms an app that misses only an agent of its own project', async () => {
+            renderDialog(true, [agentNeed('dunning', 'project-3')]);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+
+            expect(confirmMutation.mutate).toHaveBeenCalledWith(
+                expect.objectContaining({choices: expect.objectContaining({agents: []})})
+            );
+        });
+
+        it.each([true, false])('shows what the agent can do, also to a person who may not confirm: %s', (canManage) => {
+            hoisted.appInstanceAgents = [
+                toAppAgent({
+                    abilities: toAgentAbilities({source: AppAgentSource.Published}),
+                    key: 'dunning',
+                    projectUuid: 'project-3',
+                    workflowUuid: 'dunning-agent',
+                }),
+            ];
+
+            renderDialog(canManage, [agentNeed('dunning', 'project-3')]);
+
+            const ownItem = screen.getByRole('listitem', {name: 'agent "dunning"'});
+
+            expect(within(ownItem).getByText('Support agent')).toBeInTheDocument();
+            expect(within(ownItem).getByText('Slack: Send message')).toBeInTheDocument();
+            expect(within(ownItem).queryByText(OTHER_DEPLOYMENT_TEXT)).not.toBeInTheDocument();
+            expect(useAppInstanceAgentsQuery).toHaveBeenLastCalledWith(
+                {appInstanceId: '13', choices: {agents: [], projectDeployments: []}, projectVersion: 8},
+                {enabled: true}
+            );
+        });
+
+        it('shows the tools of the deployment that is chosen', async () => {
+            hoisted.bindableAgents = [
+                bindableAgent('91', 'Shared Production'),
+                bindableAgent('92', 'Shared EU'),
+                bindableAgent('93', 'Reports Production', 'reports-agent'),
+            ];
+            hoisted.getInstanceAgents = (choices) => [
+                toAppAgent({
+                    abilities: toAgentAbilities({
+                        source: choices?.agents?.length ? AppAgentSource.Deployed : AppAgentSource.Published,
+                        tools: [toAgentTool({label: `Tool of ${choices?.agents?.[0]?.id ?? 'the published version'}`})],
+                    }),
+                    workflowUuid: 'support-agent',
+                }),
+            ];
+
+            renderDialog(true, [agentNeed('support', 'project-4')]);
+
+            expect(screen.getByText('Choose a deployment to see what the agent can do there.')).toBeInTheDocument();
+            expect(screen.queryByText('Tool of the published version')).not.toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('combobox', {name: 'Agent deployment for "support"'}));
+
+            expect(screen.queryByText('Reports Production')).not.toBeInTheDocument();
+
+            await userEvent.click(await screen.findByText('Shared Production'));
+
+            expect(screen.getByText('Tool of 91')).toBeInTheDocument();
+
+            await chooseOption('Agent deployment for "support"', 'Shared EU');
+
+            expect(screen.getByText('Tool of 92')).toBeInTheDocument();
+            expect(screen.queryByText('Tool of 91')).not.toBeInTheDocument();
+        });
+
+        it('says that no deployment runs the agent when each one has it switched off', () => {
+            hoisted.bindableAgents = [];
+
+            renderDialog(true, [agentNeed('support', 'project-4')]);
+
+            expect(
+                screen.getByText(
+                    'No switched-on deployment of the project Shared in Production runs this agent for you to choose.'
+                )
+            ).toBeInTheDocument();
+            expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+        });
+
+        it('tells a person who may not confirm that the chosen deployment can have other tools', () => {
+            hoisted.appInstanceAgents = [
+                toAppAgent({
+                    abilities: toAgentAbilities({source: AppAgentSource.Published}),
+                    workflowUuid: 'support-agent',
+                }),
+            ];
+
+            renderDialog(false, [agentNeed('support', 'project-4')]);
+
+            expect(screen.getByText('Slack: Send message')).toBeInTheDocument();
+            expect(screen.getByText(OTHER_DEPLOYMENT_TEXT)).toBeInTheDocument();
+        });
+
+        it('does not confirm an own agent that is gone', () => {
+            hoisted.appInstanceAgents = [
+                toAppAgent({
+                    abilities: toAgentAbilities({state: AppAgentState.Unavailable, tools: []}),
+                    key: 'dunning',
+                    projectUuid: 'project-3',
+                    workflowUuid: 'dunning-agent',
+                }),
+            ];
+
+            renderDialog(true, [agentNeed('dunning', 'project-3')]);
+
+            expect(screen.getByText('This agent is not available.')).toBeInTheDocument();
+            expect(screen.queryByText('Runs in this deployment.')).not.toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+        });
+
+        it('does not confirm what it could not load and offers to load it again', async () => {
+            hoisted.agentsFailing = true;
+
+            renderDialog(true, [agentNeed('dunning', 'project-3')]);
+
+            expect(screen.getByText('What this agent can do could not be loaded.')).toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+            expect(screen.getByRole('alert')).toHaveTextContent(NOT_LOADED_TEXT);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
+
+            expect(hoisted.refetchInstanceAgents).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not confirm an agent whose list could not be loaded again', () => {
+            hoisted.agentsRefetchFailing = true;
+
+            renderDialog(true, [agentNeed('dunning', 'project-3')]);
+
+            expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+            expect(screen.getByRole('button', {name: 'Try again'})).toBeInTheDocument();
+        });
+
+        it('does not confirm an agent whose definition could not be read', async () => {
+            hoisted.appInstanceAgents = [
+                toAppAgent({
+                    abilities: toAgentAbilities({state: AppAgentState.Unreadable, tools: []}),
+                    key: 'dunning',
+                    projectUuid: 'project-3',
+                    workflowUuid: 'dunning-agent',
+                }),
+            ];
+
+            renderDialog(true, [agentNeed('dunning', 'project-3')]);
+
+            expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
+
+            expect(hoisted.refetchInstanceAgents).toHaveBeenCalledTimes(1);
+        });
+
+        it('confirms an agent that the person cannot see', () => {
+            hoisted.appInstanceAgents = [
+                toAppAgent({
+                    abilities: toAgentAbilities({state: AppAgentState.Hidden, tools: []}),
+                    key: 'dunning',
+                    projectUuid: 'project-3',
+                    workflowUuid: 'dunning-agent',
+                }),
+            ];
+
+            renderDialog(true, [agentNeed('dunning', 'project-3')]);
+
+            expect(screen.getByRole('button', {name: 'Confirm'})).toBeEnabled();
+            expect(screen.queryByRole('button', {name: 'Try again'})).not.toBeInTheDocument();
+        });
+
+        it('offers nothing to try again to a person who may not confirm', () => {
+            hoisted.agentsFailing = true;
+
+            renderDialog(false, [agentNeed('dunning', 'project-3')]);
+
+            expect(screen.queryByRole('button', {name: 'Try again'})).not.toBeInTheDocument();
+        });
+
+        it('says that the person cannot see an agent that is not in the answer', () => {
+            renderDialog(true, [agentNeed('dunning', 'project-3'), workflowNeed('approve', 'project-3')]);
+
+            expect(screen.getAllByText('You cannot see what this agent can do.')).toHaveLength(1);
+        });
+
+        it('shows what an agent can do that the app calls as a workflow', () => {
+            hoisted.appInstanceAgents = [
+                toAppAgent({
+                    key: 'approve',
+                    projectUuid: 'project-3',
+                    usedAsWorkflow: true,
+                    workflowUuid: 'approve-workflow',
+                }),
+            ];
+
+            renderDialog(true, [workflowNeed('approve', 'project-3')]);
+
+            expect(screen.getByText('Slack: Send message')).toBeInTheDocument();
+        });
     });
 
     describe('with a link column', () => {
@@ -511,6 +790,7 @@ describe('AppNeedsConfirmDialog', () => {
         expect(confirmMutation.mutate).toHaveBeenCalledWith({
             appInstanceId: '13',
             choices: {
+                agents: [],
                 apiCollections: [],
                 connections: [{id: '5', key: 'chat'}],
                 projectDeployments: [{id: '91', key: 'notify'}],

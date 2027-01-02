@@ -16,8 +16,10 @@ const DEPLOYMENT_QUERY_KEYS = [
     ['aiAgentDeployments'],
     ['dataSyncDeployments'],
     ['app'],
+    ['appBindableAgents'],
     ['appConfirmedNeeds'],
     ['appInstance'],
+    ['appInstanceAgents'],
     ['appMissingNeeds'],
     ['appReleases'],
     ['apps'],
@@ -28,7 +30,9 @@ const getDeploymentKeysWithout = (...names: string[]) =>
     DEPLOYMENT_QUERY_KEYS.filter(([name]) => !names.includes(name));
 
 const BYTECHEF_APP_QUERY_KEYS = [
+    ['appAgents'],
     ['appDraft'],
+    ['appInstanceAgents'],
     ['appPreview'],
     ['appVersions'],
     ['byteChefAppBuilderState'],
@@ -95,7 +99,12 @@ describe('aiHubResources', () => {
         ]),
         [
             'deployByteChefAppWorkflows',
-            [...BYTECHEF_APP_QUERY_KEYS, ['projects'], ...getDeploymentKeysWithout('app', 'apps'), ['projectVersions']],
+            [
+                ...BYTECHEF_APP_QUERY_KEYS,
+                ['projects'],
+                ...getDeploymentKeysWithout('app', 'appInstanceAgents', 'apps'),
+                ['projectVersions'],
+            ],
         ],
         [
             'publishProjectWithApps',
@@ -116,7 +125,7 @@ describe('aiHubResources', () => {
                 ['dataSync'],
                 ['dataSyncDeployments'],
                 ['projects'],
-                ...getDeploymentKeysWithout('app', 'apps', 'dataSyncDeployments'),
+                ...getDeploymentKeysWithout('app', 'appInstanceAgents', 'apps', 'dataSyncDeployments'),
             ],
         ],
         ...['createProjectDeployment', 'deleteProjectDeployment', 'promoteWorkflow'].map(

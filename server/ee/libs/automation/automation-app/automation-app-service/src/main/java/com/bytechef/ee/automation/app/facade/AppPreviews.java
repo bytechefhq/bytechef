@@ -190,14 +190,14 @@ class AppPreviews {
             boolean fitting = need != null && AppNeedRules.isWithin(need, readNeed(row.getNeed(), AgentNeed.class)) &&
                 appNeedFillings.fitsShape(preview, AppNeedFillings.AGENT, need, row.getProjectDeploymentId());
 
-            appAgentService.withdraw(previewId, row.getAgentKey(), row.getNeedHash());
-
             if (fitting) {
                 appAgentService.confirm(previewId, row.getAgentKey(), need, row.getProjectDeploymentId());
+            } else {
+                appAgentService.withdraw(previewId, row.getAgentKey(), row.getNeedHash());
             }
         }
 
-        appNeedFillings.fill(app, preview, acceptedNeeds, AppNeedChoices.empty(), false);
+        appNeedFillings.fill(app, preview, acceptedNeeds, AppNeedChoices.empty(), null);
     }
 
     private static <T> T readNeed(String need, Class<T> needClass) {

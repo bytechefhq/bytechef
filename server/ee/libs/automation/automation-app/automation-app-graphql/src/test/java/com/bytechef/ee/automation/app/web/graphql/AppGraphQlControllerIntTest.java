@@ -399,19 +399,20 @@ class AppGraphQlControllerIntTest {
 
     @Test
     void testUpdateAppNeedsAcceptsLinks() {
-        String document = """
-            mutation {
-                updateAppNeeds(appId: "10", needs: {workflows: [], connections: [], apiCollections: [], tables: [{
-                    key: "orders", tableName: "orders", columns: [{name: "customer", type: LINK}], operations: [READ],
-                    writableColumns: [], serverSetValues: [], links: [{
-                        column: "customer", tableName: "customers", columns: [{name: "name", type: STRING}],
-                        labelColumn: "name"
-                    }]
-                }]}) {
-                    appId
+        String document =
+            """
+                mutation {
+                    updateAppNeeds(appId: "10", needs: {workflows: [], connections: [], apiCollections: [], agents: [], tables: [{
+                        key: "orders", tableName: "orders", columns: [{name: "customer", type: LINK}], operations: [READ],
+                        writableColumns: [], serverSetValues: [], links: [{
+                            column: "customer", tableName: "customers", columns: [{name: "name", type: STRING}],
+                            labelColumn: "name"
+                        }]
+                    }]}) {
+                        appId
+                    }
                 }
-            }
-            """;
+                """;
 
         App app = appService.getApp(APP);
 
@@ -530,7 +531,8 @@ class AppGraphQlControllerIntTest {
     void testUpdateAppNeedsNeedsAppManage() {
         String document = """
             mutation {
-                updateAppNeeds(appId: "10", needs: {workflows: [], tables: [], connections: [], apiCollections: []}) {
+                updateAppNeeds(appId: "10", needs: {
+                    workflows: [], tables: [], connections: [], apiCollections: [], agents: []}) {
                     appId
                 }
             }

@@ -37,7 +37,7 @@ vi.mock('@/shared/components/version-workflow-changes/WorkflowChangeCanvasTab', 
 
 vi.mock('@/shared/components/MonacoDiffEditorWrapper', () => import('@/shared/util/monaco-test-utils'));
 
-const emptyNeeds = {apiCollections: [], connections: [], tables: [], workflows: []};
+const emptyNeeds = {agents: [], apiCollections: [], connections: [], tables: [], workflows: []};
 
 const UNREAD_KEY = 'app:u5:unread:1';
 const OUTDATED_KEY = 'app:u6:outdated:1';

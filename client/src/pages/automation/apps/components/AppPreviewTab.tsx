@@ -5,6 +5,7 @@ import PageLoader from '@/components/PageLoader';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/Select/Select';
 import {Label} from '@/components/ui/label';
 import {useGetApiCollectionsQuery} from '@/ee/shared/mutations/automation/apiCollections.queries';
+import AppAgentAbilities from '@/pages/automation/apps/components/AppAgentAbilities';
 import AppLinkTexts from '@/pages/automation/apps/components/AppLinkTexts';
 import AppNeedChoiceField from '@/pages/automation/apps/components/AppNeedChoiceField';
 import AppSecretKeyView from '@/pages/automation/apps/components/AppSecretKeyView';
@@ -14,6 +15,7 @@ import {
     DATA_TABLE_EDIT_SCOPE,
     DATA_TABLE_VIEW_SCOPE,
 } from '@/pages/automation/apps/constants';
+import useAppAgents, {AppAgentRefI, AppAgentType} from '@/pages/automation/apps/hooks/useAppAgents';
 import useAppUserAuthAvailability from '@/pages/automation/apps/hooks/useAppUserAuthAvailability';
 import {isAppNeedsChangedError} from '@/pages/automation/apps/utils/appErrors';
 import {describeMovedLinks, getTableLinkTexts} from '@/pages/automation/apps/utils/appLinkTexts';
@@ -30,6 +32,7 @@ import {
     AppNeedKind,
     AppUserAuthMode,
     EnvironmentEnum,
+    useAppBindableAgentsQuery,
     useAppDraftQuery,
     useAppPreviewQuery,
     useDataTablesQuery,
@@ -41,6 +44,7 @@ import {
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
 import {useGetWorkspaceProjectDeploymentsQuery} from '@/shared/queries/automation/projectDeployments.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
+import {toVisibleName} from '@/shared/util/visible-text-utils';
 import {useQueryClient} from '@tanstack/react-query';
 import {EyeIcon} from 'lucide-react';
 import {useMemo, useState} from 'react';
@@ -50,6 +54,7 @@ type ChoiceGroupType = Exclude<AppNeedGroupType, 'workflows'> | 'projectDeployme
 type ChoicesType = Record<ChoiceGroupType, Record<string, string>>;
 
 const NEED_KIND_CHOICE_GROUPS: Record<AppNeedKind, ChoiceGroupType> = {
+    [AppNeedKind.Agent]: 'agents',
     [AppNeedKind.ApiCollection]: 'apiCollections',
     [AppNeedKind.Connection]: 'connections',
     [AppNeedKind.Table]: 'tables',
@@ -64,6 +69,41 @@ const toEditedChoiceInputs = (editedChoices: Record<string, string> | undefined,
     });
 
 const getListError = (kind: AppNeedKind, failed: boolean) => (failed ? APP_NEED_LIST_ERRORS[kind] : undefined);
+
+interface NeededAgentProps {
+    appAgents: AppAgentType[];
+    choiceUnsaved?: boolean;
+    failed?: boolean;
+    need: AppAgentRefI;
+}
+
+const NeededAgent = ({appAgents, choiceUnsaved = false, failed = false, need}: NeededAgentProps) => {
+    const appAgent = appAgents.find(
+        ({projectUuid, workflowUuid}) => projectUuid === need.projectUuid && workflowUuid === need.workflowUuid
+    );
+
+    if (!appAgent) {
+        return <AppAgentAbilities failed={failed} />;
+    }
+
+    const {abilities, projectName, workflowUuid} = appAgent;
+
+    return (
+        <div className="space-y-1">
+            <bdi className="block text-sm font-medium break-words">
+                {toVisibleName([projectName, abilities.label || workflowUuid].filter(Boolean).join(' / '))}
+            </bdi>
+
+            {choiceUnsaved ? (
+                <p className="text-sm text-content-neutral-secondary">
+                    Save the choices to see what the agent can do there.
+                </p>
+            ) : (
+                <AppAgentAbilities abilities={abilities} preview />
+            )}
+        </div>
+    );
+};
 
 interface AppPreviewTabProps {
     app: {id: string; kind: AppKind; projectId: string; workspaceId: string};
@@ -162,8 +202,21 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
 
     const preview = previewData?.appPreview;
 
+    const usesAgents = acceptedNeeds.agents.length > 0 || acceptedNeeds.workflows.length > 0;
+
+    const {appAgents, failed: agentsFailed} = useAppAgents({
+        appInstanceId: preview?.appInstance.id,
+        enabled: usesAgents,
+    });
+
     const savedChoices = useMemo(() => {
-        const choices: ChoicesType = {apiCollections: {}, connections: {}, projectDeployments: {}, tables: {}};
+        const choices: ChoicesType = {
+            agents: {},
+            apiCollections: {},
+            connections: {},
+            projectDeployments: {},
+            tables: {},
+        };
 
         for (const need of preview?.choices?.needs ?? []) {
             if (need.fillingId) {
@@ -175,6 +228,7 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
     }, [preview?.choices?.needs]);
 
     const choices: ChoicesType = {
+        agents: {...savedChoices.agents, ...editedChoices?.agents},
         apiCollections: {...savedChoices.apiCollections, ...editedChoices?.apiCollections},
         connections: {...savedChoices.connections, ...editedChoices?.connections},
         projectDeployments: {...savedChoices.projectDeployments, ...editedChoices?.projectDeployments},
@@ -201,6 +255,32 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
     const otherWorkflowNeeds = acceptedNeeds.workflows.filter(
         (workflowNeed) => projectIdsByUuid.get(workflowNeed.projectUuid) !== Number(app.projectId)
     );
+
+    const ownAgentNeeds = acceptedNeeds.agents.filter(
+        (agentNeed) => projectIdsByUuid.get(agentNeed.projectUuid) === Number(app.projectId)
+    );
+
+    const otherAgentNeeds = acceptedNeeds.agents.filter((agentNeed) => !ownAgentNeeds.includes(agentNeed));
+
+    const {data: bindableAgentsData, isError: bindableAgentsError} = useAppBindableAgentsQuery(
+        {appInstanceId: preview?.appInstance.id ?? ''},
+        {enabled: !!preview && !projectsLoading && otherAgentNeeds.length > 0}
+    );
+
+    const getAgentDeploymentItems = (agentNeed: AppAgentRefI) =>
+        (bindableAgentsData?.appBindableAgents ?? [])
+            .filter(
+                ({projectUuid, workflowUuid}) =>
+                    projectUuid === agentNeed.projectUuid && workflowUuid === agentNeed.workflowUuid
+            )
+            .map(({projectDeploymentId, projectDeploymentName}) => ({
+                label: projectDeploymentName ?? '',
+                value: projectDeploymentId,
+            }));
+
+    const isChoiceUnsaved = (group: ChoiceGroupType, key: string) => choices[group][key] !== savedChoices[group][key];
+
+    const usesOwnDeployment = ownWorkflowNeeds.length > 0 || ownAgentNeeds.length > 0;
 
     const tableItems = useMemo(
         () => (dataTablesData?.dataTables ?? []).map((dataTable) => ({label: dataTable.baseName, value: dataTable.id})),
@@ -239,6 +319,7 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
         : [];
 
     const choicesToSave = {
+        agents: toEditedChoiceInputs(editedChoices?.agents, otherAgentNeeds),
         apiCollections: toEditedChoiceInputs(editedChoices?.apiCollections, acceptedNeeds.apiCollections),
         connections: toEditedChoiceInputs(editedChoices?.connections, acceptedNeeds.connections),
         projectDeployments: toEditedChoiceInputs(editedChoices?.projectDeployments, otherWorkflowNeeds),
@@ -251,8 +332,7 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
         }),
     };
 
-    const workflowProjectDeploymentIdToSave =
-        ownWorkflowNeeds.length > 0 ? editedWorkflowProjectDeploymentId : undefined;
+    const workflowProjectDeploymentIdToSave = usesOwnDeployment ? editedWorkflowProjectDeploymentId : undefined;
 
     const hasChoicesToSave =
         !!workflowProjectDeploymentIdToSave ||
@@ -311,7 +391,7 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
                             </div>
                         )}
 
-                        {ownWorkflowNeeds.length > 0 && (
+                        {usesOwnDeployment && (
                             <AppNeedChoiceField
                                 error={workflowsError}
                                 items={getDeploymentItems(Number(app.projectId))}
@@ -321,15 +401,60 @@ const AppPreviewTab = ({app}: AppPreviewTabProps) => {
                             />
                         )}
 
+                        {ownWorkflowNeeds.map((workflowNeed) => (
+                            <NeededAgent appAgents={appAgents} key={workflowNeed.key} need={workflowNeed} />
+                        ))}
+
                         {otherWorkflowNeeds.map((workflowNeed) => (
-                            <AppNeedChoiceField
-                                error={workflowsError}
-                                items={getDeploymentItems(projectIdsByUuid.get(workflowNeed.projectUuid))}
-                                key={workflowNeed.key}
-                                label={`Deployment for ${workflowNeed.key}`}
-                                onChange={(id) => setChoice('projectDeployments', workflowNeed.key, id)}
-                                value={choices.projectDeployments[workflowNeed.key]}
+                            <div className="space-y-1" key={workflowNeed.key}>
+                                <AppNeedChoiceField
+                                    error={workflowsError}
+                                    items={getDeploymentItems(projectIdsByUuid.get(workflowNeed.projectUuid))}
+                                    label={`Deployment for ${workflowNeed.key}`}
+                                    onChange={(id) => setChoice('projectDeployments', workflowNeed.key, id)}
+                                    value={choices.projectDeployments[workflowNeed.key]}
+                                />
+
+                                <NeededAgent
+                                    appAgents={appAgents}
+                                    choiceUnsaved={isChoiceUnsaved('projectDeployments', workflowNeed.key)}
+                                    need={workflowNeed}
+                                />
+                            </div>
+                        ))}
+
+                        {ownAgentNeeds.map((agentNeed) => (
+                            <NeededAgent
+                                appAgents={appAgents}
+                                failed={agentsFailed}
+                                key={agentNeed.key}
+                                need={agentNeed}
                             />
+                        ))}
+
+                        {otherAgentNeeds.map((agentNeed) => (
+                            <div className="space-y-1" key={agentNeed.key}>
+                                <AppNeedChoiceField
+                                    error={getListError(AppNeedKind.Agent, !bindableAgentsData && bindableAgentsError)}
+                                    items={getAgentDeploymentItems(agentNeed)}
+                                    label={`Deployment for the agent ${agentNeed.key}`}
+                                    onChange={(id) => setChoice('agents', agentNeed.key, id)}
+                                    value={choices.agents[agentNeed.key]}
+                                />
+
+                                {bindableAgentsData && getAgentDeploymentItems(agentNeed).length === 0 && (
+                                    <p className="text-sm text-content-neutral-secondary">
+                                        No switched-on Development deployment runs this agent for you to choose.
+                                    </p>
+                                )}
+
+                                <NeededAgent
+                                    appAgents={appAgents}
+                                    choiceUnsaved={isChoiceUnsaved('agents', agentNeed.key)}
+                                    failed={agentsFailed}
+                                    need={agentNeed}
+                                />
+                            </div>
                         ))}
 
                         {acceptedNeeds.tables.map((tableNeed) => (

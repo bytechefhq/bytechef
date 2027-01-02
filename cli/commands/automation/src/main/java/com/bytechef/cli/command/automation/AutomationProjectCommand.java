@@ -209,7 +209,7 @@ public class AutomationProjectCommand {
             defaultValue = "false") boolean allowOutdatedContent,
         @Option(
             longName = "allow-missing-workflows",
-            description = "Publish apps that need a workflow the version does not have: lists each one and "
+            description = "Publish apps that need workflows and agents the version does not have: lists each app and "
                 + "acknowledges exactly those.",
             defaultValue = "false") boolean allowMissingWorkflows,
         @Option(
@@ -571,7 +571,8 @@ public class AutomationProjectCommand {
 
             String contentKey = appPublishReviewModel.getContentKey();
             boolean allowed = (state == AppPublishReviewStateModel.CHANGED && allowOutdatedContent) ||
-                (state == AppPublishReviewStateModel.WORKFLOW_MISSING && allowMissingWorkflows);
+                ((state == AppPublishReviewStateModel.WORKFLOW_MISSING ||
+                    state == AppPublishReviewStateModel.AGENT_MISSING) && allowMissingWorkflows);
 
             if (!allowed || contentKey == null) {
                 continue;
@@ -593,7 +594,10 @@ public class AutomationProjectCommand {
                             + "version may not fit together.");
                 }
             } else {
-                out.println("Publishing " + appLabel + " although a workflow it needs is missing" + details + ".");
+                String missingNeed = state == AppPublishReviewStateModel.AGENT_MISSING ? "an agent" : "a workflow";
+
+                out.println(
+                    "Publishing " + appLabel + " although " + missingNeed + " it needs is missing" + details + ".");
             }
         }
 

@@ -15,6 +15,7 @@ import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.exception.ConfigurationException;
@@ -39,10 +40,13 @@ import org.junit.jupiter.params.provider.CsvSource;
 @ExtendWith(ObjectMapperSetupExtension.class)
 class AppContentFilesTest {
 
+    private static final String AGENT_UUID = "2b6a1c3d-58a4-4c1f-9a4d-1f1c2d3e4f51";
     private static final String APP_FILE_PATH = "apps/Stock/app.json";
     private static final String APP_UUID = "2b6a1c3d-58a4-4c1f-9a4d-1f1c2d3e4f50";
     private static final LinkNeed CUSTOMER_LINK = new LinkNeed(
         "customers", Map.of("name", ColumnType.STRING, "city", ColumnType.STRING), "name");
+    private static final String OTHER_AGENT_UUID = "2b6a1c3d-58a4-4c1f-9a4d-1f1c2d3e4f52";
+    private static final UUID OTHER_PROJECT_UUID = UUID.fromString("5c1d2f60-9a53-4c5e-8a41-3f7b8e2d0002");
     private static final LinkNeed PRODUCT_LINK = new LinkNeed(
         "products", Map.of("title", ColumnType.STRING), "title");
     private static final UUID PROJECT_UUID = UUID.fromString("5c1d2f60-9a53-4c5e-8a41-3f7b8e2d0001");
@@ -211,6 +215,89 @@ class AppContentFilesTest {
             .hasMessage(
                 "The link column 'customer' lists 'photo', which is a file column. An app cannot show files of a " +
                     "linked table");
+    }
+
+    @Test
+    void testExportWithoutAgentsIsUnchanged() {
+        AppNeeds needs = new AppNeeds(
+            Map.of(),
+            Map.of(
+                "orders",
+                new TableNeed(
+                    "orders", Map.of("total", ColumnType.NUMBER), Set.of(AppDataTableOperation.READ), null, List.of(),
+                    Map.of())),
+            Map.of(), Map.of(), Map.of());
+
+        assertThat(write(needs)).isEqualTo(APP_FILE_WITHOUT_LINKS.stripTrailing());
+    }
+
+    @Test
+    void testReadOfAgents() {
+        AppNeeds needs = read(
+            agentAppFile(
+                """
+                    "helper": {"workflowUuid": "%s", "workflowLabel": "Order helper"}, \
+                    "other": {"projectUuid": "%s", "workflowUuid": "%s"} \
+                    """.formatted(AGENT_UUID, OTHER_PROJECT_UUID, OTHER_AGENT_UUID)));
+
+        assertThat(needs.agents()).isEqualTo(
+            Map.of(
+                "helper", new AgentNeed(PROJECT_UUID, AGENT_UUID, "Order helper"),
+                "other", new AgentNeed(OTHER_PROJECT_UUID, OTHER_AGENT_UUID, null)));
+    }
+
+    @Test
+    void testReadRefusesAnAgentWithoutWorkflow() {
+        assertThatThrownBy(() -> read(agentAppFile("\"helper\": {\"workflowLabel\": \"Order helper\"}")))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining("'helper' is not complete");
+    }
+
+    @Test
+    void testAgentsGoIntoTheContentFileAndComeBack() {
+        AppNeeds needs = newAgentNeeds(
+            Map.of(
+                "helper", new AgentNeed(PROJECT_UUID, AGENT_UUID, "Order helper"),
+                "other", new AgentNeed(OTHER_PROJECT_UUID, OTHER_AGENT_UUID, "Other")));
+
+        String appFile = write(needs);
+
+        assertThat(appFile).contains(OTHER_PROJECT_UUID.toString())
+            .doesNotContain(PROJECT_UUID.toString());
+        assertThat(writeAndRead(needs)).isEqualTo(needs);
+    }
+
+    @Test
+    void testAnAgentIsWrittenWithItsTitleInTheDraft() {
+        AppNeeds needs = newAgentNeeds(Map.of("helper", new AgentNeed(PROJECT_UUID, AGENT_UUID, "Old title")));
+
+        AppContent appContent = new AppContent(
+            APP_UUID, "Stock", null, AppKind.STANDALONE, needs, Map.of(AGENT_UUID, "New title"), null);
+
+        List<AppContent> appContents = AppContentFiles.read(
+            AppContentFiles.write(List.of(appContent), PROJECT_UUID), PROJECT_UUID);
+
+        AppContent readContent = appContents.getFirst();
+
+        assertThat(readContent.workflowLabels()).isEqualTo(Map.of(AGENT_UUID, "New title"));
+        assertThat(readContent.needs()).isEqualTo(
+            newAgentNeeds(Map.of("helper", new AgentNeed(PROJECT_UUID, AGENT_UUID, "New title"))));
+    }
+
+    private static String agentAppFile(String agents) {
+        return """
+            { \
+              "exportVersion": 1, \
+              "uuid": "%s", \
+              "name": "Stock", \
+              "kind": "STANDALONE", \
+              "needs": {"agents": {%s}} \
+            } \
+            """.formatted(APP_UUID, agents);
+    }
+
+    private static AppNeeds newAgentNeeds(Map<String, AgentNeed> agents) {
+        return new AppNeeds(Map.of(), Map.of(), Map.of(), Map.of(), agents);
     }
 
     private static LinkNeed newCustomerLink(String firstColumn, String secondColumn) {

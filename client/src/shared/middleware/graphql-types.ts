@@ -754,6 +754,89 @@ export type App = {
   workspaceId: Scalars['ID']['output'];
 };
 
+export type AppAgent = {
+  __typename?: 'AppAgent';
+  abilities: AppAgentAbilities;
+  key: Scalars['String']['output'];
+  projectDeploymentId?: Maybe<Scalars['ID']['output']>;
+  projectName?: Maybe<Scalars['String']['output']>;
+  projectUuid: Scalars['ID']['output'];
+  usedAsWorkflow: Scalars['Boolean']['output'];
+  workflowUuid: Scalars['String']['output'];
+};
+
+export type AppAgentAbilities = {
+  __typename?: 'AppAgentAbilities';
+  chatMemory: Scalars['Boolean']['output'];
+  label?: Maybe<Scalars['String']['output']>;
+  mayAskByItself: Scalars['Boolean']['output'];
+  notesAndSkillChangesOff: Scalars['Boolean']['output'];
+  rulesRead: Scalars['Boolean']['output'];
+  source?: Maybe<AppAgentSource>;
+  state: AppAgentState;
+  tools: Array<AppAgentTool>;
+};
+
+export enum AppAgentApproval {
+  Asks = 'ASKS',
+  MayAsk = 'MAY_ASK',
+  None = 'NONE'
+}
+
+export enum AppAgentBlock {
+  Always = 'ALWAYS',
+  May = 'MAY',
+  Never = 'NEVER'
+}
+
+export type AppAgentNeed = {
+  __typename?: 'AppAgentNeed';
+  key: Scalars['String']['output'];
+  label?: Maybe<Scalars['String']['output']>;
+  projectUuid: Scalars['String']['output'];
+  workflowUuid: Scalars['String']['output'];
+};
+
+export type AppAgentNeedInput = {
+  key: Scalars['String']['input'];
+  projectUuid: Scalars['String']['input'];
+  workflowUuid: Scalars['String']['input'];
+};
+
+export enum AppAgentSource {
+  Deployed = 'DEPLOYED',
+  Draft = 'DRAFT',
+  Published = 'PUBLISHED'
+}
+
+export enum AppAgentState {
+  Available = 'AVAILABLE',
+  Hidden = 'HIDDEN',
+  Unavailable = 'UNAVAILABLE',
+  Unreadable = 'UNREADABLE'
+}
+
+export type AppAgentTool = {
+  __typename?: 'AppAgentTool';
+  approval: AppAgentApproval;
+  block: AppAgentBlock;
+  componentName?: Maybe<Scalars['String']['output']>;
+  depth: Scalars['Int']['output'];
+  kind: AppAgentToolKind;
+  label: Scalars['String']['output'];
+  name?: Maybe<Scalars['String']['output']>;
+  state: AppAgentState;
+  viaAgent?: Maybe<Scalars['String']['output']>;
+};
+
+export enum AppAgentToolKind {
+  Agent = 'AGENT',
+  KnowledgeBase = 'KNOWLEDGE_BASE',
+  McpServer = 'MCP_SERVER',
+  Skill = 'SKILL',
+  Tool = 'TOOL'
+}
+
 export type AppApiCollectionBinding = {
   __typename?: 'AppApiCollectionBinding';
   apiCollectionId: Scalars['ID']['output'];
@@ -780,6 +863,17 @@ export type AppApiCollectionNeedInput = {
   endpoints: Array<Scalars['String']['input']>;
   key: Scalars['String']['input'];
   name: Scalars['String']['input'];
+};
+
+export type AppBindableAgent = {
+  __typename?: 'AppBindableAgent';
+  label: Scalars['String']['output'];
+  projectDeploymentId: Scalars['ID']['output'];
+  projectDeploymentName?: Maybe<Scalars['String']['output']>;
+  projectId: Scalars['ID']['output'];
+  projectName: Scalars['String']['output'];
+  projectUuid: Scalars['ID']['output'];
+  workflowUuid: Scalars['String']['output'];
 };
 
 export type AppBindableApiCollection = {
@@ -1100,6 +1194,7 @@ export type AppNeedChoiceInput = {
 };
 
 export type AppNeedChoicesInput = {
+  agents?: InputMaybe<Array<AppNeedChoiceInput>>;
   apiCollections?: InputMaybe<Array<AppNeedChoiceInput>>;
   connections?: InputMaybe<Array<AppNeedChoiceInput>>;
   projectDeployments?: InputMaybe<Array<AppNeedChoiceInput>>;
@@ -1107,11 +1202,20 @@ export type AppNeedChoicesInput = {
 };
 
 export enum AppNeedKind {
+  Agent = 'AGENT',
   ApiCollection = 'API_COLLECTION',
   Connection = 'CONNECTION',
   Table = 'TABLE',
   Workflow = 'WORKFLOW'
 }
+
+export type AppNeededAgent = {
+  __typename?: 'AppNeededAgent';
+  key: Scalars['String']['output'];
+  label?: Maybe<Scalars['String']['output']>;
+  projectUuid: Scalars['ID']['output'];
+  workflowUuid: Scalars['String']['output'];
+};
 
 export type AppNeededTable = {
   __typename?: 'AppNeededTable';
@@ -1129,6 +1233,7 @@ export type AppNeededWorkflow = {
 
 export type AppNeeds = {
   __typename?: 'AppNeeds';
+  agents: Array<AppAgentNeed>;
   apiCollections: Array<AppApiCollectionNeed>;
   connections: Array<AppConnectionNeed>;
   tables: Array<AppDataTableNeed>;
@@ -1136,6 +1241,7 @@ export type AppNeeds = {
 };
 
 export type AppNeedsInput = {
+  agents: Array<AppAgentNeedInput>;
   apiCollections: Array<AppApiCollectionNeedInput>;
   connections: Array<AppConnectionNeedInput>;
   tables: Array<AppDataTableNeedInput>;
@@ -1163,6 +1269,7 @@ export type AppPublishReview = {
 };
 
 export enum AppPublishReviewState {
+  AgentMissing = 'AGENT_MISSING',
   Changed = 'CHANGED',
   LeftOut = 'LEFT_OUT',
   Published = 'PUBLISHED',
@@ -1227,6 +1334,7 @@ export type AppVersion = {
   gitCommitSha?: Maybe<Scalars['String']['output']>;
   gitRef?: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
+  neededAgents: Array<AppNeededAgent>;
   neededTables: Array<AppNeededTable>;
   neededWorkflows: Array<AppNeededWorkflow>;
   projectVersion: Scalars['Int']['output'];
@@ -1259,6 +1367,15 @@ export type AppWorkflowNeedInput = {
   outputSchema?: InputMaybe<Scalars['Map']['input']>;
   projectUuid: Scalars['String']['input'];
   workflowUuid: Scalars['String']['input'];
+};
+
+export type AppWorkspaceAgent = {
+  __typename?: 'AppWorkspaceAgent';
+  label: Scalars['String']['output'];
+  projectId: Scalars['ID']['output'];
+  projectName: Scalars['String']['output'];
+  projectUuid: Scalars['ID']['output'];
+  workflowUuid: Scalars['String']['output'];
 };
 
 export type ApprovalTask = {
@@ -6826,7 +6943,9 @@ export type Query = {
   apiKey?: Maybe<ApiKey>;
   apiKeys?: Maybe<Array<Maybe<ApiKey>>>;
   app: App;
+  appAgents: Array<AppAgent>;
   appApiCollections: Array<AppApiCollectionBinding>;
+  appBindableAgents: Array<AppBindableAgent>;
   appBindableApiCollections: Array<AppBindableApiCollection>;
   appBindableConnections: Array<AppBindableConnection>;
   appBindableWorkflows: Array<AppBindableWorkflow>;
@@ -6837,6 +6956,7 @@ export type Query = {
   appDataTables: Array<AppDataTableBinding>;
   appDraft: AppDraft;
   appInstance: AppInstance;
+  appInstanceAgents: Array<AppAgent>;
   appInstanceGrants: Array<Scalars['Long']['output']>;
   appMissingNeeds: Array<AppMissingNeed>;
   appPreview: AppPreview;
@@ -7121,6 +7241,7 @@ export type Query = {
   workflowNodeScriptInput?: Maybe<Scalars['Map']['output']>;
   workflowTemplate?: Maybe<WorkflowTemplate>;
   workspaceApiKeys: Array<ApiKey>;
+  workspaceAppAgents: Array<AppWorkspaceAgent>;
   workspaceChatAgents: Array<ChatAgent>;
   workspaceChatWorkflows: Array<ChatWorkflow>;
   workspaceExternalInvocationLogs: ExternalInvocationLogPageType;
@@ -7363,7 +7484,18 @@ export type QueryAppArgs = {
 };
 
 
+export type QueryAppAgentsArgs = {
+  agents?: InputMaybe<Array<AppAgentNeedInput>>;
+  appId: Scalars['ID']['input'];
+};
+
+
 export type QueryAppApiCollectionsArgs = {
+  appInstanceId: Scalars['ID']['input'];
+};
+
+
+export type QueryAppBindableAgentsArgs = {
   appInstanceId: Scalars['ID']['input'];
 };
 
@@ -7416,6 +7548,13 @@ export type QueryAppDraftArgs = {
 
 export type QueryAppInstanceArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type QueryAppInstanceAgentsArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  choices?: InputMaybe<AppNeedChoicesInput>;
+  projectVersion?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -8601,6 +8740,12 @@ export type QueryWorkflowTemplateArgs = {
 
 export type QueryWorkspaceApiKeysArgs = {
   environmentId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type QueryWorkspaceAppAgentsArgs = {
+  projectId?: InputMaybe<Scalars['ID']['input']>;
   workspaceId: Scalars['ID']['input'];
 };
 

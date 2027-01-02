@@ -28,13 +28,14 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
 /**
- * What fills each need, by key: the id of a data table, a connection, a project deployment that serves a needed workflow, or an API collection.
+ * What fills each need, by key: the id of a data table, a connection, a project deployment that serves a needed workflow, an API collection, or a project deployment that runs a needed agent of another project. An agent of the app&#39;s own project takes no id.
  */
 @JsonPropertyOrder({
   AppNeedChoicesModel.JSON_PROPERTY_TABLES,
   AppNeedChoicesModel.JSON_PROPERTY_CONNECTIONS,
   AppNeedChoicesModel.JSON_PROPERTY_PROJECT_DEPLOYMENTS,
-  AppNeedChoicesModel.JSON_PROPERTY_API_COLLECTIONS
+  AppNeedChoicesModel.JSON_PROPERTY_API_COLLECTIONS,
+  AppNeedChoicesModel.JSON_PROPERTY_AGENT_PROJECT_DEPLOYMENT_IDS
 })
 @jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.27.0")
 public class AppNeedChoicesModel {
@@ -53,6 +54,10 @@ public class AppNeedChoicesModel {
   public static final String JSON_PROPERTY_API_COLLECTIONS = "apiCollections";
   @jakarta.annotation.Nullable
   private Map<String, Long> apiCollections = new HashMap<>();
+
+  public static final String JSON_PROPERTY_AGENT_PROJECT_DEPLOYMENT_IDS = "agentProjectDeploymentIds";
+  @jakarta.annotation.Nullable
+  private Map<String, Long> agentProjectDeploymentIds = new HashMap<>();
 
   public AppNeedChoicesModel() { 
   }
@@ -185,6 +190,38 @@ public class AppNeedChoicesModel {
   }
 
 
+  public AppNeedChoicesModel agentProjectDeploymentIds(@jakarta.annotation.Nullable Map<String, Long> agentProjectDeploymentIds) {
+    this.agentProjectDeploymentIds = agentProjectDeploymentIds;
+    return this;
+  }
+
+  public AppNeedChoicesModel putAgentProjectDeploymentIdsItem(String key, Long agentProjectDeploymentIdsItem) {
+    if (this.agentProjectDeploymentIds == null) {
+      this.agentProjectDeploymentIds = new HashMap<>();
+    }
+    this.agentProjectDeploymentIds.put(key, agentProjectDeploymentIdsItem);
+    return this;
+  }
+
+  /**
+   * Get agentProjectDeploymentIds
+   * @return agentProjectDeploymentIds
+   */
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_AGENT_PROJECT_DEPLOYMENT_IDS, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public Map<String, Long> getAgentProjectDeploymentIds() {
+    return agentProjectDeploymentIds;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_AGENT_PROJECT_DEPLOYMENT_IDS, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setAgentProjectDeploymentIds(@jakarta.annotation.Nullable Map<String, Long> agentProjectDeploymentIds) {
+    this.agentProjectDeploymentIds = agentProjectDeploymentIds;
+  }
+
+
   /**
    * Return true if this AppNeedChoices object is equal to o.
    */
@@ -200,12 +237,13 @@ public class AppNeedChoicesModel {
     return Objects.equals(this.tables, appNeedChoices.tables) &&
         Objects.equals(this.connections, appNeedChoices.connections) &&
         Objects.equals(this.projectDeployments, appNeedChoices.projectDeployments) &&
-        Objects.equals(this.apiCollections, appNeedChoices.apiCollections);
+        Objects.equals(this.apiCollections, appNeedChoices.apiCollections) &&
+        Objects.equals(this.agentProjectDeploymentIds, appNeedChoices.agentProjectDeploymentIds);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(tables, connections, projectDeployments, apiCollections);
+    return Objects.hash(tables, connections, projectDeployments, apiCollections, agentProjectDeploymentIds);
   }
 
   @Override
@@ -216,6 +254,7 @@ public class AppNeedChoicesModel {
     sb.append("    connections: ").append(toIndentedString(connections)).append("\n");
     sb.append("    projectDeployments: ").append(toIndentedString(projectDeployments)).append("\n");
     sb.append("    apiCollections: ").append(toIndentedString(apiCollections)).append("\n");
+    sb.append("    agentProjectDeploymentIds: ").append(toIndentedString(agentProjectDeploymentIds)).append("\n");
     sb.append("}");
     return sb.toString();
   }

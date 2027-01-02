@@ -60,7 +60,8 @@ class AppPreviewGraphQlControllerTest {
     private void assertChoices(
         @Nullable Long workflowProjectDeploymentId, String acceptedNeedsSha256, AppPreviewChoices previewChoices) {
 
-        AppNeedChoicesInput choices = new AppNeedChoicesInput(List.of(), List.of(), List.of(), List.of());
+        AppNeedChoicesInput choices = new AppNeedChoicesInput(
+            List.of(), List.of(), List.of(), List.of(), List.of());
 
         assertThatThrownBy(
             () -> controller.setAppPreviewChoices(APP_ID, choices, workflowProjectDeploymentId, acceptedNeedsSha256))

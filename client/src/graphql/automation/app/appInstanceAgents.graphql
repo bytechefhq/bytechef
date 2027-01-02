@@ -1,0 +1,5 @@
+query appInstanceAgents($appInstanceId: ID!, $projectVersion: Int, $choices: AppNeedChoicesInput) {
+    appInstanceAgents(appInstanceId: $appInstanceId, projectVersion: $projectVersion, choices: $choices) {
+        ...AppAgentFields
+    }
+}

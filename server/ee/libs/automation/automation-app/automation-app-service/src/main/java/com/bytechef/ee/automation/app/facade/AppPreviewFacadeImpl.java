@@ -253,7 +253,7 @@ public class AppPreviewFacadeImpl implements AppPreviewFacade {
             checkWorkflowProjectDeployment(app, workflowProjectDeploymentId);
         }
 
-        appNeedFillings.fill(app, preview, acceptedNeeds, previewChoices.needChoices(), false);
+        appNeedFillings.fill(app, preview, acceptedNeeds, previewChoices.needChoices(), null);
 
         AppInstance updatedPreview = appInstanceService.updateWorkflowProjectDeploymentId(
             preview.getId(), workflowProjectDeploymentId);

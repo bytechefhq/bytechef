@@ -319,7 +319,9 @@ paths:
         \ wait until a person accepts them. Until then a project publish leaves out an app that was never accepted, and\
         \ answers 409 APP_DRAFT_NOT_ACCEPTED for an app that changed since it was accepted, unless its content key is\
         \ acknowledged. Needs APP_MANAGE in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it\
-        \ answers 403 APP_OPERATION_DEVELOPMENT_ONLY. Needs that are not valid answer 400 APP_NEEDS_INVALID."
+        \ answers 403 APP_OPERATION_DEVELOPMENT_ONLY. Needs that are not valid answer 400 APP_NEEDS_INVALID.\
+        \ Needs without agents keep the agents the app has, and keptAgents of the answer names them. An empty agents\
+        \ object removes them."
       summary: "Set the needs of an app"
       tags:
         - "app-draft"
@@ -547,10 +549,11 @@ paths:
     get:
       description: "Review the apps of a project before it is published. Each app is PUBLISHED, LEFT_OUT (nothing\
         \ accepted yet), CHANGED (changed since it was accepted), SOURCE_UNREAD (nobody has read the accepted source\
-        \ yet) or WORKFLOW_MISSING (a needed workflow of the project is missing or cannot be called). A CHANGED or\
-        \ WORKFLOW_MISSING entry carries a contentKey: a publish stops with 409 unless its acknowledgedContentKeys hold\
-        \ that key. Acknowledging a CHANGED key publishes the last accepted version of the app; acknowledging a\
-        \ WORKFLOW_MISSING key publishes the app whose calls of that workflow then fail. A SOURCE_UNREAD entry carries no\
+        \ yet), WORKFLOW_MISSING (a needed workflow of the project is missing or cannot be called) or AGENT_MISSING (a\
+        \ needed agent is not in the draft of the project). A CHANGED, WORKFLOW_MISSING or AGENT_MISSING entry carries a\
+        \ contentKey: a publish stops with 409 unless its acknowledgedContentKeys hold that key. Acknowledging a CHANGED key publishes the last accepted version of the app; acknowledging a\
+        \ WORKFLOW_MISSING key publishes the app whose calls of that workflow then fail, and an AGENT_MISSING key the app whose agent is then\
+        \ unavailable. A SOURCE_UNREAD entry carries no\
         \ contentKey and stops every publish over the API with 409: publish the project from Studio or the chat, where a\
         \ person reads the source and confirms it. Needs PROJECT_PUBLISH in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and\
         \ PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
@@ -1339,6 +1342,75 @@ paths:
           $ref: "#/components/responses/conflict"
         "500":
           $ref: "#/components/responses/internalServerError"
+  /app-instances/{id}/agents:
+    get:
+      description: "Get the agents an app instance needs, confirmed or not, with what each can do. An agent without a\
+        \ projectDeploymentId is not confirmed yet. Needs APP_VIEW. Without AGENT_VIEW for the project of an agent its\
+        \ state is HIDDEN and its tools are left out."
+      summary: "Get the agents of an app instance"
+      tags:
+        - "app-agent"
+      operationId: "getAppInstanceAgents"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/appInstanceId"
+        - $ref: "#/components/parameters/environment"
+      responses:
+        "200":
+          description: "The agents."
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/AppAgent"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+  /app-instances/{id}/bindable-agents:
+    get:
+      description: "Get the deployed agents that can fill an agent need of an app instance. Needs APP_MANAGE. Agents of\
+        \ projects the caller cannot see, or without AGENT_VIEW, are left out."
+      summary: "Get the agents an app instance can use"
+      tags:
+        - "app-agent"
+      operationId: "getAppInstanceBindableAgents"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/appInstanceId"
+        - $ref: "#/components/parameters/environment"
+      responses:
+        "200":
+          description: "The agents that can fill a need."
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/AppBindableAgent"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "500":
+          $ref: "#/components/responses/internalServerError"
   /app-instances/{id}/bindable-workflows:
     get:
       description: "Get the deployed app-callable workflows that can fill a workflow need of an app instance."
@@ -1570,7 +1642,7 @@ components:
         - "BYTECHEF"
         - "STANDALONE"
     AppHostingTarget:
-      description: "Where the app instance is hosted. BYTECHEF is an instance run by ByteChef itself: it has no secret key and no releases, and its app needs only workflows and data tables."
+      description: "Where the app instance is hosted. BYTECHEF is an instance run by ByteChef itself: it has no secret key and no releases, and its app needs only workflows, data tables and agents."
       type: "string"
       enum:
         - "VERCEL"
@@ -2043,6 +2115,135 @@ components:
           type: "string"
         available:
           type: "boolean"
+    AppAgent:
+      description: "An agent an app instance needs. key is the key of the need."
+      type: "object"
+      properties:
+        key:
+          type: "string"
+        projectUuid:
+          type: "string"
+        projectName:
+          description: "Absent when the caller cannot see the project."
+          type: "string"
+        workflowUuid:
+          type: "string"
+        projectDeploymentId:
+          description: "The project deployment that runs the agent. Absent while the need is not confirmed."
+          type: "integer"
+          format: "int64"
+        usedAsWorkflow:
+          description: "Whether the app needs the agent as a workflow. key is then the key of that workflow need."
+          type: "boolean"
+        abilities:
+          $ref: "#/components/schemas/AppAgentAbilities"
+    AppAgentAbilities:
+      description: "What an agent can do. Everyone who can open the app can use it through the agent."
+      type: "object"
+      properties:
+        state:
+          $ref: "#/components/schemas/AppAgentState"
+        source:
+          $ref: "#/components/schemas/AppAgentSource"
+        label:
+          type: "string"
+        chatMemory:
+          description: "Whether the agent remembers earlier messages."
+          type: "boolean"
+        mayAskByItself:
+          description: "Whether the agent may ask for an approval by itself."
+          type: "boolean"
+        notesAndSkillChangesOff:
+          description: "Whether the agent keeps notes or changes skills elsewhere, which it does not do in an app."
+          type: "boolean"
+        rulesRead:
+          description: "Whether the agent rules could be read. When false some tools may ask first or be blocked although\
+            \ their entries do not say so."
+          type: "boolean"
+        tools:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AppAgentTool"
+    AppAgentTool:
+      description: "Something an agent can use."
+      type: "object"
+      properties:
+        kind:
+          $ref: "#/components/schemas/AppAgentToolKind"
+        label:
+          type: "string"
+        componentName:
+          type: "string"
+        name:
+          type: "string"
+        approval:
+          $ref: "#/components/schemas/AppAgentApproval"
+        block:
+          $ref: "#/components/schemas/AppAgentBlock"
+        viaAgent:
+          description: "The title of the agent that brings this entry, when it is not the app's own agent."
+          type: "string"
+        state:
+          $ref: "#/components/schemas/AppAgentState"
+    AppAgentApproval:
+      description: "Whether a person is asked before the tool runs."
+      type: "string"
+      enum:
+        - "NONE"
+        - "MAY_ASK"
+        - "ASKS"
+    AppAgentBlock:
+      description: "Whether an agent rule blocks the tool."
+      type: "string"
+      enum:
+        - "NEVER"
+        - "MAY"
+        - "ALWAYS"
+    AppAgentSource:
+      description: "Where the entries were read: the deployed agent, the draft of the project or its last published\
+        \ version."
+      type: "string"
+      enum:
+        - "DEPLOYED"
+        - "DRAFT"
+        - "PUBLISHED"
+    AppAgentState:
+      description: "HIDDEN means that the caller may not see what the agent can do, UNAVAILABLE that it is deleted,\
+        \ switched off or not published, UNREADABLE that its definition could not be read."
+      type: "string"
+      enum:
+        - "AVAILABLE"
+        - "HIDDEN"
+        - "UNAVAILABLE"
+        - "UNREADABLE"
+    AppAgentToolKind:
+      type: "string"
+      enum:
+        - "AGENT"
+        - "KNOWLEDGE_BASE"
+        - "MCP_SERVER"
+        - "SKILL"
+        - "TOOL"
+    AppBindableAgent:
+      description: "A deployed agent that can fill a need of an app instance."
+      type: "object"
+      properties:
+        projectDeploymentId:
+          type: "integer"
+          format: "int64"
+        projectDeploymentName:
+          type: "string"
+        projectId:
+          type: "integer"
+          format: "int64"
+        projectUuid:
+          type: "string"
+        projectName:
+          type: "string"
+        workflowUuid:
+          type: "string"
+        label:
+          type: "string"
     AppBindableConnection:
       description: "A connection that can fill a need of an app instance."
       type: "object"
@@ -2136,6 +2337,26 @@ components:
           type: "object"
           additionalProperties:
             $ref: "#/components/schemas/AppApiCollectionNeed"
+        agents:
+          description: "Absent or null keeps the app's agents. An empty object removes them."
+          type: "object"
+          nullable: true
+          additionalProperties:
+            $ref: "#/components/schemas/AppAgentNeed"
+    AppAgentNeed:
+      description: "An agent the app talks to, of its own project or of another one."
+      type: "object"
+      required:
+        - "projectUuid"
+        - "workflowUuid"
+      properties:
+        projectUuid:
+          type: "string"
+        workflowUuid:
+          type: "string"
+        label:
+          description: "The title of the agent. ByteChef sets it and ignores what a request sends."
+          type: "string"
     AppWorkflowNeed:
       description: "A workflow the app calls, of its own project or of another one."
       type: "object"
@@ -2314,6 +2535,11 @@ components:
           type: "string"
         acceptedGitCommitSha:
           type: "string"
+        keptAgents:
+          description: "The keys of the agents the app kept because the needs of the request did not mention agents."
+          type: "array"
+          items:
+            type: "string"
     AppCommitInput:
       description: "The Git ref and commit of an app's draft."
       type: "object"
@@ -2340,7 +2566,8 @@ components:
           type: "boolean"
     AppNeedChoices:
       description: "What fills each need, by key: the id of a data table, a connection, a project deployment that\
-        \ serves a needed workflow, or an API collection."
+        \ serves a needed workflow, an API collection, or a project deployment that runs a needed agent of another\
+        \ project. An agent of the app's own project takes no id."
       type: "object"
       properties:
         tables:
@@ -2363,9 +2590,15 @@ components:
           additionalProperties:
             type: "integer"
             format: "int64"
+        agentProjectDeploymentIds:
+          type: "object"
+          additionalProperties:
+            type: "integer"
+            format: "int64"
     AppNeedKind:
       type: "string"
       enum:
+        - "AGENT"
         - "API_COLLECTION"
         - "CONNECTION"
         - "TABLE"
@@ -2479,6 +2712,7 @@ components:
         - "CHANGED"
         - "SOURCE_UNREAD"
         - "WORKFLOW_MISSING"
+        - "AGENT_MISSING"
     AppPublishReview:
       description: "What a project publish does with one app."
       type: "object"
@@ -2497,7 +2731,7 @@ components:
             \ accepted version may not fit together."
           type: "boolean"
         contentKey:
-          description: "The key to acknowledge on the publish, for CHANGED and WORKFLOW_MISSING. It is valid for the\
+          description: "The key to acknowledge on the publish, for CHANGED, WORKFLOW_MISSING and AGENT_MISSING. It is valid for the\
             \ accepted content of this review only. SOURCE_UNREAD has none, because only a person in Studio or the chat\
             \ can confirm that the source was read."
           type: "string"

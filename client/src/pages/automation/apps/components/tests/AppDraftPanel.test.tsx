@@ -19,7 +19,7 @@ const tableNeed = {
     writableColumns: [],
 };
 
-const emptyNeeds = {apiCollections: [], connections: [], tables: [], workflows: []};
+const emptyNeeds = {agents: [], apiCollections: [], connections: [], tables: [], workflows: []};
 
 const changedDraft = {
     accepted: false,

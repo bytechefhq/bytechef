@@ -160,6 +160,19 @@ class AutomationAppCommandTest {
         return appDirectory;
     }
 
+    private static final String AGENTS =
+        """
+            [{"key":"helper","workflowUuid":"a-1","projectDeploymentId":12,"usedAsWorkflow":false,\
+            "abilities":{"state":"AVAILABLE","label":"Order helper","tools":[{"label":"Send an email"}]}},\
+            {"key":"gone","workflowUuid":"a-2","usedAsWorkflow":false,\
+            "abilities":{"state":"UNAVAILABLE","label":"Old helper"}},\
+            {"key":"secret","workflowUuid":"a-3","projectDeploymentId":13,"usedAsWorkflow":false,\
+            "abilities":{"state":"HIDDEN","label":"Secret helper"}},\
+            {"key":"broken","workflowUuid":"a-5","usedAsWorkflow":false,\
+            "abilities":{"state":"UNREADABLE","label":"Broken helper"}},\
+            {"key":"onboard-customer","workflowUuid":"a-4","usedAsWorkflow":true,\
+            "abilities":{"state":"AVAILABLE","label":"Onboarding"}}]""";
+
     private static final String API_COLLECTION_BINDINGS =
         """
             [{"id":5,"appId":42,"apiCollectionId":9,"name":"Orders API","contextPath":"orders","collectionVersion":2,"projectId":3,"projectName":"Orders","available":true}]""";
@@ -170,6 +183,7 @@ class AutomationAppCommandTest {
             "GET " + INSTANCES_PATH + "/7", RoutedStubApi.response(200, INSTANCE),
             "GET " + INSTANCES_PATH + "/7/connections", RoutedStubApi.response(200, BINDINGS),
             "GET " + INSTANCES_PATH + "/7/bindable-connections", RoutedStubApi.response(bindableStatus, bindableBody),
+            "GET " + INSTANCES_PATH + "/7/agents", RoutedStubApi.response(200, AGENTS),
             "GET " + INSTANCES_PATH + "/7/workflows", RoutedStubApi.response(200, WORKFLOW_BINDINGS),
             "GET " + INSTANCES_PATH + "/7/api-collections", RoutedStubApi.response(200, API_COLLECTION_BINDINGS),
             "GET " + INSTANCES_PATH + "/7/confirmed-needs", RoutedStubApi.response(200, "{\"needs\":[]}"));
@@ -182,6 +196,7 @@ class AutomationAppCommandTest {
             "GET " + INSTANCES_PATH + "/9", RoutedStubApi.response(200, PREVIEW_INSTANCE),
             "GET " + INSTANCES_PATH + "/9/connections", RoutedStubApi.response(200, "[]"),
             "GET " + INSTANCES_PATH + "/9/bindable-connections", RoutedStubApi.response(200, "[]"),
+            "GET " + INSTANCES_PATH + "/9/agents", RoutedStubApi.response(200, "[]"),
             "GET " + INSTANCES_PATH + "/9/workflows", RoutedStubApi.response(200, "[]"),
             "GET " + INSTANCES_PATH + "/9/api-collections", RoutedStubApi.response(200, "[]"),
             "GET " + APPS_PATH + "/42/draft", RoutedStubApi.response(200, "{\"appId\":42}"));
@@ -478,6 +493,58 @@ class AutomationAppCommandTest {
                 .asText());
             assertTrue(workflow.get("available")
                 .asBoolean());
+        }
+    }
+
+    @Test
+    void testStatusShowsTheAgentsWithoutTheirTools() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(statusRoutes(200, BINDABLE_CONNECTIONS))) {
+            Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
+
+            command(appDirectory).status(null, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+
+            JsonNode agents = OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8))
+                .get("agents");
+
+            assertEquals(4, agents.size());
+            assertEquals("helper", agents.at("/0/key")
+                .asText());
+            assertEquals("Order helper", agents.at("/0/label")
+                .asText());
+            assertEquals(12, agents.at("/0/projectDeploymentId")
+                .asLong());
+            assertTrue(agents.at("/0/available")
+                .asBoolean());
+            assertFalse(agents.at("/1/available")
+                .asBoolean());
+            assertTrue(agents.at("/2/available")
+                .isNull());
+            assertTrue(agents.at("/3/available")
+                .isNull());
+
+            stdout.reset();
+
+            command(appDirectory).status(null, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "table");
+
+            String rendered = stdout.toString(StandardCharsets.UTF_8);
+
+            assertTrue(rendered.contains("AGENT KEY"), rendered);
+            assertTrue(rendered.contains("Order helper"), rendered);
+            assertTrue(rendered.contains("not shown"), rendered);
+            assertFalse(rendered.contains("Send an email"), rendered);
+        }
+    }
+
+    @Test
+    void testStatusOfAnAppWithoutAgentsSaysNone() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(previewRoutes(APP))) {
+            Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
+
+            command(appDirectory).status(null, null, 9L, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "table");
+
+            String rendered = stdout.toString(StandardCharsets.UTF_8);
+
+            assertTrue(rendered.matches("(?s).*Agents\\R\\(none\\).*"), rendered);
         }
     }
 
@@ -783,6 +850,7 @@ class AutomationAppCommandTest {
             RoutedStubApi.response(200, SECOND_INSTANCE.replace("DEVELOPMENT", "PRODUCTION")));
         routes.put("GET " + INSTANCES_PATH + "/8/connections", RoutedStubApi.response(200, "[]"));
         routes.put("GET " + INSTANCES_PATH + "/8/bindable-connections", RoutedStubApi.response(200, "[]"));
+        routes.put("GET " + INSTANCES_PATH + "/8/agents", RoutedStubApi.response(200, "[]"));
         routes.put("GET " + INSTANCES_PATH + "/8/workflows", RoutedStubApi.response(200, "[]"));
         routes.put("GET " + INSTANCES_PATH + "/8/api-collections", RoutedStubApi.response(200, "[]"));
         routes.put("GET " + INSTANCES_PATH + "/8/confirmed-needs", RoutedStubApi.response(200, "{\"needs\":[]}"));

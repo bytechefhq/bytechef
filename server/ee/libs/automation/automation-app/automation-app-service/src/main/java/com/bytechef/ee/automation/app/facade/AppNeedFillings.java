@@ -9,9 +9,11 @@ package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.agent.AppAgentResolver;
 import com.bytechef.ee.automation.app.domain.App;
@@ -107,6 +109,7 @@ public class AppNeedFillings {
     private final PermissionService permissionService;
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectService projectService;
+    private final ProjectWorkflowService projectWorkflowService;
 
     @SuppressFBWarnings("EI")
     AppNeedFillings(
@@ -117,7 +120,8 @@ public class AppNeedFillings {
         AppDataTableService appDataTableService, AppLinkedTables appLinkedTables, AppProjectAccess appProjectAccess,
         AppWorkflowService appWorkflowService, ConnectionService connectionService,
         ObjectProvider<DataTableService> dataTableServiceProvider, PermissionService permissionService,
-        ProjectDeploymentService projectDeploymentService, ProjectService projectService) {
+        ProjectDeploymentService projectDeploymentService, ProjectService projectService,
+        ProjectWorkflowService projectWorkflowService) {
 
         this.appAgentResolver = appAgentResolver;
         this.appAgentService = appAgentService;
@@ -135,6 +139,7 @@ public class AppNeedFillings {
         this.permissionService = permissionService;
         this.projectDeploymentService = projectDeploymentService;
         this.projectService = projectService;
+        this.projectWorkflowService = projectWorkflowService;
     }
 
     void checkConfirmed(App app, AppInstance appInstance, AppNeeds needs) {
@@ -211,7 +216,10 @@ public class AppNeedFillings {
         }
     }
 
-    void fill(App app, AppInstance appInstance, AppNeeds needs, AppNeedChoices choices, boolean complete) {
+    void fill(
+        App app, AppInstance appInstance, AppNeeds needs, AppNeedChoices choices,
+        @Nullable Integer projectVersion) {
+
         checkChoiceKeys(needs, choices);
 
         UUID appProjectUuid = UUID.fromString(appInstance.getProjectUuid());
@@ -327,13 +335,15 @@ public class AppNeedFillings {
             }
 
             if (projectDeploymentId != null) {
-                checkAgent(app, appInstance, need, projectDeploymentId);
+                checkAgent(app, appInstance, key, need, projectDeploymentId);
 
                 appAgentService.confirm(appInstanceId, key, need, projectDeploymentId);
             } else if (AppNeedRules.match(need, getRows(confirmedNeeds.agents(), key), appProjectUuid)
                 .isEmpty()) {
 
                 if (sameProject) {
+                    checkAgentOfVersion(app, key, need, projectVersion);
+
                     appAgentService.confirm(appInstanceId, key, need, null);
                 } else {
                     missingNeeds.add(AGENT + " " + key);
@@ -341,7 +351,7 @@ public class AppNeedFillings {
             }
         }
 
-        if (complete && !missingNeeds.isEmpty()) {
+        if (projectVersion != null && !missingNeeds.isEmpty()) {
             throw newNotConfirmedException(app, missingNeeds);
         }
 
@@ -521,7 +531,9 @@ public class AppNeedFillings {
             .add(confirmed);
     }
 
-    void checkAgent(App app, AppInstance appInstance, AgentNeed need, long projectDeploymentId) {
+    void checkAgent(
+        App app, AppInstance appInstance, String key, AgentNeed need, long projectDeploymentId) {
+
         boolean agentVisible = projectDeploymentService.fetchProjectDeployment(projectDeploymentId)
             .flatMap(projectDeployment -> projectService.fetchProject(projectDeployment.getProjectId()))
             .filter(project -> Objects.equals(project.getUuid(), String.valueOf(need.projectUuid())))
@@ -536,9 +548,20 @@ public class AppNeedFillings {
             throw new ConfigurationException(
                 ("Deployment %s cannot run the agent %s for the app: it must be a switched-on %s deployment that runs "
                     + "this agent, of a project whose agents you can see").formatted(
-                        projectDeploymentId, need.workflowUuid(), appInstance.getEnvironment()),
+                        projectDeploymentId, AppNeedNormalizer.toAgentName(key, need), appInstance.getEnvironment()),
                 AppErrorType.APP_AGENT_NOT_BINDABLE);
         }
+    }
+
+    private void checkAgentOfVersion(App app, String key, AgentNeed need, @Nullable Integer projectVersion) {
+        if (projectVersion == null) {
+            return;
+        }
+
+        projectWorkflowService.fetchProjectWorkflow(app.getProjectId(), projectVersion, need.workflowUuid())
+            .filter(projectWorkflow -> projectWorkflow.getType() == ProjectWorkflowType.AI_AGENT)
+            .orElseThrow(() -> AppNeedNormalizer.newAgentNotBindableException(
+                key, need, "there is no such agent in version %s of the project".formatted(projectVersion)));
     }
 
     private void checkAgentShape(AppInstance appInstance, AgentNeed need, @Nullable Long projectDeploymentId) {

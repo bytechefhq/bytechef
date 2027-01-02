@@ -160,7 +160,8 @@ final class AppPublishReviews {
             appPublishReviews.add(
                 newReview(
                     app, State.AGENT_MISSING,
-                    "Agent '%s' (%s) is not in the draft of the project".formatted(entry.getKey(), workflowUuid),
+                    "Agent %s is not in the draft of the project".formatted(
+                        AppNeedNormalizer.toAgentName(entry.getKey(), agentNeed)),
                     needsSha256, "app:%s:agent:%s:%s".formatted(app.getUuid(), workflowUuid, acceptedContentHash)));
         }
 

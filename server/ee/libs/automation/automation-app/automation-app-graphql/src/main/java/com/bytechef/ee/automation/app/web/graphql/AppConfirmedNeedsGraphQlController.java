@@ -73,7 +73,7 @@ class AppConfirmedNeedsGraphQlController {
     static AppNeedChoices toNeedChoices(AppNeedChoicesInput choices) {
         return new AppNeedChoices(
             toMap(choices.tables()), toMap(choices.connections()), toMap(choices.projectDeployments()),
-            toMap(choices.apiCollections()));
+            toMap(choices.apiCollections()), toMap(choices.agents()));
     }
 
     static AppConfirmedNeedsResponse toResponse(ConfirmedNeedsDTO confirmedNeeds) {
@@ -139,12 +139,14 @@ class AppConfirmedNeedsGraphQlController {
     @SuppressFBWarnings("EI")
     public record AppNeedChoicesInput(
         @Nullable List<AppNeedChoiceInput> tables, @Nullable List<AppNeedChoiceInput> connections,
-        @Nullable List<AppNeedChoiceInput> projectDeployments, @Nullable List<AppNeedChoiceInput> apiCollections) {
+        @Nullable List<AppNeedChoiceInput> projectDeployments, @Nullable List<AppNeedChoiceInput> apiCollections,
+        @Nullable List<AppNeedChoiceInput> agents) {
     }
 
     public enum AppNeedKind {
 
-        API_COLLECTION("apiCollection"), CONNECTION("connection"), TABLE("table"), WORKFLOW("workflow");
+        AGENT("agent"), API_COLLECTION("apiCollection"), CONNECTION("connection"), TABLE("table"),
+        WORKFLOW("workflow");
 
         private final String value;
 

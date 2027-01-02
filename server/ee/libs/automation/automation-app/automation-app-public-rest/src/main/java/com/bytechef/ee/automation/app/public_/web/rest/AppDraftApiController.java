@@ -14,6 +14,7 @@ import com.bytechef.ee.automation.app.public_.web.rest.management.AppDraftApi;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppCommitInputModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppCommitModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppDraftModel;
+import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppNeedsModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppNeedsUpdateModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.EnvironmentModel;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -72,9 +73,12 @@ public class AppDraftApiController extends AbstractAppApiController implements A
         NeedsAcceptance needsAcceptance = Boolean.TRUE.equals(appNeedsUpdateModel.getAccept())
             ? NeedsAcceptance.ACCEPT : NeedsAcceptance.LEAVE_UNACCEPTED;
 
+        AppNeedsModel appNeedsModel = appNeedsUpdateModel.getNeeds();
+
         return ResponseEntity.ok(
             AppNeedsModels.toModel(
                 appDraftFacade.updateNeeds(
-                    id, AppNeedsModels.toNeeds(appNeedsUpdateModel.getNeeds()), needsAcceptance)));
+                    id, AppNeedsModels.toNeeds(appNeedsModel), needsAcceptance,
+                    AppNeedsModels.isWithoutAgents(appNeedsModel))));
     }
 }

@@ -1,0 +1,9 @@
+query appBindableAgents($appInstanceId: ID!) {
+    appBindableAgents(appInstanceId: $appInstanceId) {
+        projectDeploymentId
+        projectDeploymentName
+        projectName
+        projectUuid
+        workflowUuid
+    }
+}

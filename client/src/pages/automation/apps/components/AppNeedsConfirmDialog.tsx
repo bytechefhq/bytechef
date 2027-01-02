@@ -9,9 +9,11 @@ import {
     DialogMain,
 } from '@/components/Dialog';
 import {useGetApiCollectionsQuery} from '@/ee/shared/mutations/automation/apiCollections.queries';
+import AppAgentAbilities from '@/pages/automation/apps/components/AppAgentAbilities';
 import AppLinkTexts from '@/pages/automation/apps/components/AppLinkTexts';
 import AppNeedChoiceField, {AppNeedChoiceItemI} from '@/pages/automation/apps/components/AppNeedChoiceField';
 import {APP_NEED_LIST_ERRORS} from '@/pages/automation/apps/constants';
+import useAppAgents, {AppAgentType} from '@/pages/automation/apps/hooks/useAppAgents';
 import useAppNeedListScopes from '@/pages/automation/apps/hooks/useAppNeedListScopes';
 import useInvalidateAppDeploymentQueries from '@/pages/automation/apps/hooks/useInvalidateAppDeploymentQueries';
 import {
@@ -29,23 +31,28 @@ import {
 } from '@/pages/automation/apps/utils/appTableVisitorTexts';
 import {DEVELOPMENT_ENVIRONMENT, toEnvironmentName} from '@/shared/constants';
 import {
+    AppAgentSource,
+    AppAgentState,
     AppHostingTarget,
     AppNeedKind,
     AppUserAuthMode,
     DataTablesQuery,
+    useAppBindableAgentsQuery,
     useConfirmAppNeedsMutation,
     useDataTablesQuery,
 } from '@/shared/middleware/graphql';
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
 import {useGetWorkspaceProjectDeploymentsQuery} from '@/shared/queries/automation/projectDeployments.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
-import {useMemo, useState} from 'react';
+import {toVisibleName} from '@/shared/util/visible-text-utils';
+import {useCallback, useMemo, useState} from 'react';
 
-type ChoiceGroupType = 'apiCollections' | 'connections' | 'projectDeployments' | 'tables';
+type ChoiceGroupType = 'agents' | 'apiCollections' | 'connections' | 'projectDeployments' | 'tables';
 
 type NeedChoiceStatusType = 'cannotList' | 'failed' | 'loading' | 'pick' | 'runsHere';
 
 const KIND_CHOICE_GROUPS: Record<AppNeedKind, ChoiceGroupType> = {
+    [AppNeedKind.Agent]: 'agents',
     [AppNeedKind.ApiCollection]: 'apiCollections',
     [AppNeedKind.Connection]: 'connections',
     [AppNeedKind.Table]: 'tables',
@@ -53,6 +60,7 @@ const KIND_CHOICE_GROUPS: Record<AppNeedKind, ChoiceGroupType> = {
 };
 
 const KIND_CHOICE_LABELS: Record<AppNeedKind, string> = {
+    [AppNeedKind.Agent]: 'Agent deployment',
     [AppNeedKind.ApiCollection]: 'API collection',
     [AppNeedKind.Connection]: 'Connection',
     [AppNeedKind.Table]: 'Data table',
@@ -60,6 +68,7 @@ const KIND_CHOICE_LABELS: Record<AppNeedKind, string> = {
 };
 
 const CANNOT_LIST_NOTES: Record<AppNeedKind, string> = {
+    [AppNeedKind.Agent]: 'You cannot list projects here.',
     [AppNeedKind.ApiCollection]: 'You cannot list API collections here.',
     [AppNeedKind.Connection]: 'You cannot list connections here.',
     [AppNeedKind.Table]: 'You cannot list tables here.',
@@ -73,9 +82,11 @@ interface NeedChoiceI {
     kind: AppNeedKind;
     label: string;
     linkTexts: AppLinkTextI[];
+    missingNeed: MissingAppNeedType;
     note?: string;
+    otherProject: boolean;
     status: NeedChoiceStatusType;
-    suggestion?: string;
+    suggestion?: AppNeedChoiceItemI;
     visitorTexts: AppLinkTextI[];
 }
 
@@ -99,7 +110,7 @@ const describeNoFittingTable = (environmentId: number) => {
 };
 
 const suggestByName = (items: AppNeedChoiceItemI[], name: unknown) =>
-    typeof name === 'string' ? items.find((item) => sameName(item.label, name))?.label : undefined;
+    typeof name === 'string' ? items.find((item) => sameName(item.label, name)) : undefined;
 
 const toMissingList = (needChoice: Omit<NeedChoiceI, 'status'>, failed: boolean): NeedChoiceI =>
     failed
@@ -109,8 +120,78 @@ const toMissingList = (needChoice: Omit<NeedChoiceI, 'status'>, failed: boolean)
 const hasKind = (missingNeeds: MissingAppNeedType[], kind: AppNeedKind) =>
     missingNeeds.some((missingNeed) => missingNeed.kind === kind);
 
+const RUN_NEED_KINDS = [AppNeedKind.Agent, AppNeedKind.Workflow];
+
+const hasRunNeed = (missingNeeds: MissingAppNeedType[]) =>
+    missingNeeds.some((missingNeed) => RUN_NEED_KINDS.includes(missingNeed.kind));
+
+const AGENTS_UNREAD_TEXT =
+    'The needs can be confirmed when what the agents can do is shown here. It could not be loaded.';
+
+const CHOOSE_DEPLOYMENT_TEXT = 'Choose a deployment to see what the agent can do there.';
+
+const OTHER_DEPLOYMENT_TEXT = 'The deployment that is chosen for this agent can have other tools.';
+
+const findMissingAgent = (appAgents: AppAgentType[], {key, kind}: MissingAppNeedType) =>
+    appAgents.find((appAgent) => appAgent.key === key && appAgent.usedAsWorkflow === (kind === AppNeedKind.Workflow));
+
+interface MissingAgentProps {
+    appAgents: ReturnType<typeof useAppAgents>;
+    deploymentPending: boolean;
+    missingNeed: MissingAppNeedType;
+    otherProject: boolean;
+}
+
+const MissingAgent = ({appAgents, deploymentPending, missingNeed, otherProject}: MissingAgentProps) => {
+    const {failed, loaded} = appAgents;
+
+    if (!RUN_NEED_KINDS.includes(missingNeed.kind)) {
+        return null;
+    }
+
+    const abilities = findMissingAgent(appAgents.appAgents, missingNeed)?.abilities;
+
+    if (!abilities && missingNeed.kind === AppNeedKind.Workflow) {
+        return null;
+    }
+
+    const {label} = toRecord(missingNeed.need);
+
+    const agentLabel = abilities?.label || (typeof label === 'string' ? label : '');
+
+    const getNote = () => {
+        if (abilities?.state === AppAgentState.Hidden || (!abilities && loaded)) {
+            return 'You cannot see what this agent can do.';
+        }
+
+        if (deploymentPending) {
+            return CHOOSE_DEPLOYMENT_TEXT;
+        }
+
+        return abilities || failed ? undefined : 'Loading…';
+    };
+
+    const note = getNote();
+
+    return (
+        <>
+            {agentLabel && <bdi className="block text-sm break-words">{toVisibleName(agentLabel)}</bdi>}
+
+            {note ? (
+                <p className="text-sm text-content-neutral-secondary">{note}</p>
+            ) : (
+                <AppAgentAbilities abilities={abilities} failed={failed} />
+            )}
+
+            {!note && otherProject && abilities?.source === AppAgentSource.Published && (
+                <p className="text-sm text-content-neutral-secondary">{OTHER_DEPLOYMENT_TEXT}</p>
+            )}
+        </>
+    );
+};
+
 export interface AppNeedsConfirmDialogInstanceI {
-    app: {name: string};
+    app: {id: string; name: string};
     environmentId: string;
     hostingTarget: AppHostingTarget;
     id: string;
@@ -136,6 +217,7 @@ const AppNeedsConfirmDialog = ({
     projectVersion,
 }: AppNeedsConfirmDialogProps) => {
     const [choices, setChoices] = useState<Record<ChoiceGroupType, Record<string, string>>>({
+        agents: {},
         apiCollections: {},
         connections: {},
         projectDeployments: {},
@@ -153,12 +235,17 @@ const AppNeedsConfirmDialog = ({
 
     const {data: projects, isError: projectsError} = useGetWorkspaceProjectsQuery(
         {id: Number(appInstance.workspaceId)},
-        canManage && listScopes.projects && hasKind(missingNeeds, AppNeedKind.Workflow)
+        listScopes.projects && hasRunNeed(missingNeeds)
     );
 
     const {data: projectDeployments, isError: projectDeploymentsError} = useGetWorkspaceProjectDeploymentsQuery(
         {environmentId: Number(appInstance.environmentId), id: Number(appInstance.workspaceId)},
         canManage && listScopes.projectDeployments && hasKind(missingNeeds, AppNeedKind.Workflow)
+    );
+
+    const {data: bindableAgentsData, isError: bindableAgentsError} = useAppBindableAgentsQuery(
+        {appInstanceId: appInstance.id},
+        {enabled: canManage && hasKind(missingNeeds, AppNeedKind.Agent)}
     );
 
     const {data: connections, isError: connectionsError} = useGetWorkspaceConnectionsQuery(
@@ -188,6 +275,12 @@ const AppNeedsConfirmDialog = ({
         [hostingTarget, userAuthMode]
     );
 
+    const isOwnProject = useCallback(
+        ({need}: MissingAppNeedType) =>
+            !!projects?.some((project) => project.id === projectId && project.uuid === toRecord(need).projectUuid),
+        [projectId, projects]
+    );
+
     const needChoices = useMemo(
         (): NeedChoiceI[] =>
             missingNeeds.map((missingNeed): NeedChoiceI => {
@@ -202,8 +295,58 @@ const AppNeedsConfirmDialog = ({
                     kind,
                     label: `${KIND_CHOICE_LABELS[kind]} for "${key}"`,
                     linkTexts: getMissingNeedLinkTexts(missingNeed, visitorContext.isStandalone),
+                    missingNeed,
+                    otherProject: !!projects && RUN_NEED_KINDS.includes(kind) && !isOwnProject(missingNeed),
                     visitorTexts: getMissingNeedVisitorTexts(missingNeed, visitorContext),
                 };
+
+                if (kind === AppNeedKind.Agent) {
+                    if (!listScopes.projects) {
+                        return {...base, note: CANNOT_LIST_NOTES[kind], status: 'cannotList'};
+                    }
+
+                    if (!projects) {
+                        return toMissingList(base, projectsError);
+                    }
+
+                    if (!base.otherProject) {
+                        return {...base, note: 'Runs in this deployment.', status: 'runsHere'};
+                    }
+
+                    if (!bindableAgentsData) {
+                        return toMissingList(base, bindableAgentsError);
+                    }
+
+                    const neededProject = projects.find((project) => project.uuid === need.projectUuid);
+
+                    const items = bindableAgentsData.appBindableAgents
+                        .filter(
+                            ({projectUuid, workflowUuid}) =>
+                                projectUuid === need.projectUuid && workflowUuid === need.workflowUuid
+                        )
+                        .map(({projectDeploymentId, projectDeploymentName}) => ({
+                            label: projectDeploymentName ?? '',
+                            value: projectDeploymentId,
+                        }));
+
+                    const getNote = () => {
+                        if (!neededProject) {
+                            return 'The agent is in a project you cannot see in this workspace.';
+                        }
+
+                        return items.length > 0
+                            ? `The agent is in the project ${neededProject.name}: choose its deployment in ${environmentName}.`
+                            : `No switched-on deployment of the project ${neededProject.name} in ${environmentName} runs this agent for you to choose.`;
+                    };
+
+                    return {
+                        ...base,
+                        items,
+                        note: getNote(),
+                        status: 'pick',
+                        suggestion: items.length === 1 ? items[0] : undefined,
+                    };
+                }
 
                 if (kind === AppNeedKind.Workflow) {
                     if (!listScopes.projects || !listScopes.projectDeployments) {
@@ -216,7 +359,7 @@ const AppNeedsConfirmDialog = ({
 
                     const neededProject = projects.find((project) => project.uuid === need.projectUuid);
 
-                    if (neededProject && neededProject.id === projectId) {
+                    if (!base.otherProject) {
                         return {...base, note: 'Runs in this deployment.', status: 'runsHere'};
                     }
 
@@ -236,7 +379,7 @@ const AppNeedsConfirmDialog = ({
                             ? `The workflow is in the project ${neededProject.name}: choose its deployment in ${environmentName}.`
                             : 'The workflow is in a project you cannot see in this workspace.',
                         status: 'pick',
-                        suggestion: items.length === 1 ? items[0].label : undefined,
+                        suggestion: items.length === 1 ? items[0] : undefined,
                     };
                 }
 
@@ -330,21 +473,60 @@ const AppNeedsConfirmDialog = ({
             apiCollections,
             apiCollectionsError,
             appInstance.environmentId,
+            bindableAgentsData,
+            bindableAgentsError,
             connections,
             connectionsError,
             dataTablesData,
             dataTablesError,
             environmentName,
+            isOwnProject,
             listScopes,
             missingNeeds,
             projectDeployments,
             projectDeploymentsError,
-            projectId,
             projects,
             projectsError,
             visitorContext,
         ]
     );
+
+    const getShownDeploymentId = ({key, kind, suggestion}: NeedChoiceI) =>
+        choices[KIND_CHOICE_GROUPS[kind]][key] || suggestion?.value;
+
+    const getRunChoices = (kind: AppNeedKind) =>
+        needChoices.flatMap((needChoice) => {
+            const id = getShownDeploymentId(needChoice);
+
+            return needChoice.kind === kind && id ? [{id, key: needChoice.key}] : [];
+        });
+
+    const appAgents = useAppAgents({
+        appInstanceId: appInstance.id,
+        choices: {
+            agents: getRunChoices(AppNeedKind.Agent),
+            projectDeployments: getRunChoices(AppNeedKind.Workflow),
+        },
+        enabled: hasRunNeed(missingNeeds),
+        projectVersion,
+    });
+
+    const hasAgentState = (missingNeed: MissingAppNeedType, state: AppAgentState) =>
+        findMissingAgent(appAgents.appAgents, missingNeed)?.abilities.state === state;
+
+    const isUnavailable = ({missingNeed}: NeedChoiceI) => hasAgentState(missingNeed, AppAgentState.Unavailable);
+
+    const agentNeeds = missingNeeds.filter(({kind}) => kind === AppNeedKind.Agent);
+
+    const agentsUnread =
+        agentNeeds.length > 0 &&
+        (appAgents.outdated || agentNeeds.some((missingNeed) => hasAgentState(missingNeed, AppAgentState.Unreadable)));
+
+    const agentsReady =
+        agentNeeds.length === 0 ||
+        (appAgents.loaded &&
+            !agentsUnread &&
+            !agentNeeds.some((missingNeed) => hasAgentState(missingNeed, AppAgentState.Unavailable)));
 
     const linkMoved = missingNeeds.some(({linkColumn}) => !!linkColumn);
 
@@ -368,6 +550,7 @@ const AppNeedsConfirmDialog = ({
         confirmAppNeedsMutation.mutate({
             appInstanceId: appInstance.id,
             choices: {
+                agents: toChoiceInputs('agents'),
                 apiCollections: toChoiceInputs('apiCollections'),
                 connections: toChoiceInputs('connections'),
                 projectDeployments: toChoiceInputs('projectDeployments'),
@@ -413,10 +596,20 @@ const AppNeedsConfirmDialog = ({
 
                                           <AppLinkTexts texts={needChoice.linkTexts} />
 
+                                          <MissingAgent
+                                              appAgents={appAgents}
+                                              deploymentPending={
+                                                  needChoice.status === 'pick' && !getShownDeploymentId(needChoice)
+                                              }
+                                              missingNeed={needChoice.missingNeed}
+                                              otherProject={needChoice.otherProject}
+                                          />
+
                                           {needChoice.status === 'pick' && (
                                               <>
-                                                  {(needChoice.kind !== AppNeedKind.Table ||
-                                                      needChoice.items.length > 0) && (
+                                                  {(needChoice.items.length > 0 ||
+                                                      (needChoice.kind !== AppNeedKind.Table &&
+                                                          needChoice.kind !== AppNeedKind.Agent)) && (
                                                       <AppNeedChoiceField
                                                           items={needChoice.items}
                                                           label={needChoice.label}
@@ -433,7 +626,7 @@ const AppNeedsConfirmDialog = ({
 
                                                   {needChoice.suggestion && (
                                                       <p className="text-xs text-content-neutral-secondary">
-                                                          {`Suggested: ${needChoice.suggestion}`}
+                                                          {`Suggested: ${needChoice.suggestion.label}`}
                                                       </p>
                                                   )}
 
@@ -455,7 +648,8 @@ const AppNeedsConfirmDialog = ({
                                               </p>
                                           )}
 
-                                          {(needChoice.status === 'runsHere' || needChoice.status === 'cannotList') && (
+                                          {((needChoice.status === 'runsHere' && !isUnavailable(needChoice)) ||
+                                              needChoice.status === 'cannotList') && (
                                               <p className="text-sm text-content-neutral-secondary">
                                                   {needChoice.note}
                                               </p>
@@ -478,9 +672,26 @@ const AppNeedsConfirmDialog = ({
                                           <AppLinkTexts
                                               texts={getMissingNeedLinkTexts(missingNeed, visitorContext.isStandalone)}
                                           />
+
+                                          <MissingAgent
+                                              appAgents={appAgents}
+                                              deploymentPending={false}
+                                              missingNeed={missingNeed}
+                                              otherProject={!!projects && !isOwnProject(missingNeed)}
+                                          />
                                       </li>
                                   ))}
                         </ul>
+
+                        {canManage && agentsUnread && (
+                            <div className="flex items-center justify-between gap-3">
+                                <p className="text-sm text-content-destructive-primary" role="alert">
+                                    {AGENTS_UNREAD_TEXT}
+                                </p>
+
+                                <Button label="Try again" onClick={appAgents.retry} size="sm" variant="outline" />
+                            </div>
+                        )}
                     </DialogBody>
 
                     <DialogFooter>
@@ -488,7 +699,7 @@ const AppNeedsConfirmDialog = ({
 
                         {canManage && (
                             <Button
-                                disabled={!allRequiredChosen || confirmAppNeedsMutation.isPending}
+                                disabled={!allRequiredChosen || !agentsReady || confirmAppNeedsMutation.isPending}
                                 label="Confirm"
                                 onClick={handleConfirm}
                             />

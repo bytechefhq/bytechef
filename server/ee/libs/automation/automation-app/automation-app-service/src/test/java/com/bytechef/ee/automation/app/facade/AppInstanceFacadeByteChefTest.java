@@ -35,6 +35,7 @@ import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.oauth2.authorizationserver.service.OAuth2AuthorizationGrantService;
 import com.bytechef.platform.oauth2.authorizationserver.service.RegisteredClientService;
@@ -44,6 +45,7 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Answers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
@@ -104,6 +106,9 @@ class AppInstanceFacadeByteChefTest {
     @Mock
     private ConnectionService connectionService;
 
+    @Mock(answer = Answers.CALLS_REAL_METHODS)
+    private EnvironmentService environmentService;
+
     @Mock
     private PermissionService permissionService;
 
@@ -122,8 +127,8 @@ class AppInstanceFacadeByteChefTest {
             appDeploymentService, appDeploymentSynchronizer,
             new AppInstanceClients(authorizationGrantServiceProvider, registeredClientServiceProvider),
             appInstanceService, appNeedFillings, appProjectAccess, appReleaseQueue, appRemover, appService,
-            appVersionService, componentDefinitionService, connectionService, permissionService,
-            resourceVisibilityResolver);
+            appVersionService, componentDefinitionService, connectionService, environmentService,
+            permissionService, resourceVisibilityResolver);
 
         lenient().when(registeredClientServiceProvider.getIfAvailable())
             .thenReturn(null);

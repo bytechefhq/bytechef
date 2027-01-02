@@ -380,7 +380,7 @@ class AppTableStatusCommandTest {
                 + "}");
 
         for (String resource : new String[] {
-            "connections", "bindable-connections", "workflows", "api-collections"
+            "connections", "bindable-connections", "workflows", "agents", "api-collections"
         }) {
             route(INSTANCES_PATH + id + "/" + resource, "[]");
         }

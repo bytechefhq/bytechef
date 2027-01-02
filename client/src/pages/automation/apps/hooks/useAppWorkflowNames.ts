@@ -1,3 +1,4 @@
+import {AppAgentType} from '@/pages/automation/apps/hooks/useAppAgents';
 import {AppWorkflowLabelResolverType} from '@/pages/automation/apps/utils/appNeeds';
 import {useGetWorkspaceWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
@@ -10,7 +11,9 @@ export interface AppWorkflowItemI {
     value: string;
 }
 
-const useAppWorkflowNames = (workspaceId: string, enabled = true) => {
+const NO_AGENTS: AppAgentType[] = [];
+
+const useAppWorkflowNames = (workspaceId: string, enabled = true, appAgents: AppAgentType[] = NO_AGENTS) => {
     const {data: projects} = useGetWorkspaceProjectsQuery({id: Number(workspaceId)}, enabled);
 
     const {data: workflows} = useGetWorkspaceWorkflowsQuery(Number(workspaceId), enabled);
@@ -36,7 +39,11 @@ const useAppWorkflowNames = (workspaceId: string, enabled = true) => {
     );
 
     const workflowLabel = useCallback<AppWorkflowLabelResolverType>(
-        ({projectUuid, workflowUuid}) => {
+        ({label, projectUuid, workflowUuid}) => {
+            if (!workflowUuid) {
+                return '';
+            }
+
             const workflowItem = workflowItems.find(
                 (item) => item.projectUuid === projectUuid && item.value === workflowUuid
             );
@@ -45,11 +52,20 @@ const useAppWorkflowNames = (workspaceId: string, enabled = true) => {
                 return workflowItem.label;
             }
 
-            const projectName = projects?.find((project) => project.uuid === projectUuid)?.name;
+            const appAgent = appAgents.find(
+                (agent) => agent.projectUuid === projectUuid && agent.workflowUuid === workflowUuid
+            );
 
-            return `${projectName ?? projectUuid} / ${workflowUuid}`;
+            const projectName =
+                projects?.find((project) => project.uuid === projectUuid)?.name ?? appAgent?.projectName;
+
+            const agentName = appAgent?.abilities.label || label;
+
+            return projectName || !agentName
+                ? `${projectName ?? projectUuid} / ${agentName || workflowUuid}`
+                : agentName;
         },
-        [projects, workflowItems]
+        [appAgents, projects, workflowItems]
     );
 
     return {workflowItems, workflowLabel};

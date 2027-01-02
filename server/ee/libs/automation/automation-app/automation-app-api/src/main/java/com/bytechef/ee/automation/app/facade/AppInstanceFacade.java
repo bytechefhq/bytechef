@@ -43,6 +43,8 @@ public interface AppInstanceFacade {
      */
     void requireAppInstanceInEnvironment(long id, Environment environment);
 
+    void requireAppInstanceInEnvironment(long id, @Nullable String environmentName);
+
     /**
      * Updates an instance. Every argument except {@code id} is optional: {@code null} keeps the stored value. An empty
      * url clears it. Visibility is set through {@code AppSharingFacade}.

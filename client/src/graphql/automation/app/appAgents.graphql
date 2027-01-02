@@ -1,0 +1,34 @@
+query appAgents($appId: ID!, $agents: [AppAgentNeedInput!]) {
+    appAgents(appId: $appId, agents: $agents) {
+        ...AppAgentFields
+    }
+}
+
+fragment AppAgentFields on AppAgent {
+    key
+    projectUuid
+    projectName
+    workflowUuid
+    projectDeploymentId
+    usedAsWorkflow
+    abilities {
+        state
+        source
+        label
+        chatMemory
+        mayAskByItself
+        notesAndSkillChangesOff
+        rulesRead
+        tools {
+            kind
+            label
+            componentName
+            name
+            approval
+            block
+            viaAgent
+            depth
+            state
+        }
+    }
+}

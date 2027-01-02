@@ -24,7 +24,9 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.fasterxml.jackson.annotation.JsonValue;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
@@ -47,7 +49,8 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
   AppDraftModel.JSON_PROPERTY_GIT_REF,
   AppDraftModel.JSON_PROPERTY_GIT_COMMIT_SHA,
   AppDraftModel.JSON_PROPERTY_ACCEPTED_GIT_REF,
-  AppDraftModel.JSON_PROPERTY_ACCEPTED_GIT_COMMIT_SHA
+  AppDraftModel.JSON_PROPERTY_ACCEPTED_GIT_COMMIT_SHA,
+  AppDraftModel.JSON_PROPERTY_KEPT_AGENTS
 })
 @jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.27.0")
 public class AppDraftModel {
@@ -114,6 +117,10 @@ public class AppDraftModel {
   public static final String JSON_PROPERTY_ACCEPTED_GIT_COMMIT_SHA = "acceptedGitCommitSha";
   @jakarta.annotation.Nullable
   private String acceptedGitCommitSha;
+
+  public static final String JSON_PROPERTY_KEPT_AGENTS = "keptAgents";
+  @jakarta.annotation.Nullable
+  private List<String> keptAgents = new ArrayList<>();
 
   public AppDraftModel() { 
   }
@@ -502,6 +509,38 @@ public class AppDraftModel {
   }
 
 
+  public AppDraftModel keptAgents(@jakarta.annotation.Nullable List<String> keptAgents) {
+    this.keptAgents = keptAgents;
+    return this;
+  }
+
+  public AppDraftModel addKeptAgentsItem(String keptAgentsItem) {
+    if (this.keptAgents == null) {
+      this.keptAgents = new ArrayList<>();
+    }
+    this.keptAgents.add(keptAgentsItem);
+    return this;
+  }
+
+  /**
+   * The keys of the agents the app kept because the needs of the request did not mention agents.
+   * @return keptAgents
+   */
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_KEPT_AGENTS, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public List<String> getKeptAgents() {
+    return keptAgents;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_KEPT_AGENTS, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setKeptAgents(@jakarta.annotation.Nullable List<String> keptAgents) {
+    this.keptAgents = keptAgents;
+  }
+
+
   /**
    * Return true if this AppDraft object is equal to o.
    */
@@ -529,12 +568,13 @@ public class AppDraftModel {
         Objects.equals(this.gitRef, appDraft.gitRef) &&
         Objects.equals(this.gitCommitSha, appDraft.gitCommitSha) &&
         Objects.equals(this.acceptedGitRef, appDraft.acceptedGitRef) &&
-        Objects.equals(this.acceptedGitCommitSha, appDraft.acceptedGitCommitSha);
+        Objects.equals(this.acceptedGitCommitSha, appDraft.acceptedGitCommitSha) &&
+        Objects.equals(this.keptAgents, appDraft.keptAgents);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(appId, kind, accepted, acceptedDate, needs, needsSha256, needsAccepted, acceptedNeeds, acceptedNeedsSha256, sourceSha256, sourceAccepted, acceptedSourceSha256, gitRef, gitCommitSha, acceptedGitRef, acceptedGitCommitSha);
+    return Objects.hash(appId, kind, accepted, acceptedDate, needs, needsSha256, needsAccepted, acceptedNeeds, acceptedNeedsSha256, sourceSha256, sourceAccepted, acceptedSourceSha256, gitRef, gitCommitSha, acceptedGitRef, acceptedGitCommitSha, keptAgents);
   }
 
   @Override
@@ -557,6 +597,7 @@ public class AppDraftModel {
     sb.append("    gitCommitSha: ").append(toIndentedString(gitCommitSha)).append("\n");
     sb.append("    acceptedGitRef: ").append(toIndentedString(acceptedGitRef)).append("\n");
     sb.append("    acceptedGitCommitSha: ").append(toIndentedString(acceptedGitCommitSha)).append("\n");
+    sb.append("    keptAgents: ").append(toIndentedString(keptAgents)).append("\n");
     sb.append("}");
     return sb.toString();
   }

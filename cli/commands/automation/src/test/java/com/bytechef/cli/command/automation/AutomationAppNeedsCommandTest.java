@@ -167,6 +167,152 @@ class AutomationAppNeedsCommandTest {
     }
 
     @Test
+    void testFileWithoutAgentsNamesTheKeptOnes() throws Exception {
+        String draft = """
+            {"appId":42,"needs":{"agents":{"helper":{"projectUuid":"p-1","workflowUuid":"a-1","label":"Helper"}}},\
+            "keptAgents":["helper","writer"]}""";
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of("PUT " + NEEDS_PATH, RoutedStubApi.response(200, draft)))) {
+
+            command("{\"tables\":{}}").needsSet(
+                "-", null, false, 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json");
+
+            JsonNode body = body(stub, "PUT", NEEDS_PATH);
+
+            assertTrue(body.has("needs"));
+            assertFalse(body.get("needs")
+                .has("agents"), body.toString());
+            assertEquals("helper", printedJson().at("/keptAgents/0")
+                .asText());
+            assertEquals("Helper", printedJson().at("/needs/agents/helper/label")
+                .asText());
+
+            String notice = stderr.toString(StandardCharsets.UTF_8);
+
+            assertEquals("Notice: the file does not mention agents. The app keeps: helper, writer.", notice.trim());
+        }
+    }
+
+    @Test
+    void testConnectionsWithoutAFileKeepTheAgents() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of("PUT " + NEEDS_PATH, RoutedStubApi.response(200, "{\"appId\":42,\"keptAgents\":[\"helper\"]}")))) {
+
+            command().needsSet(
+                null, "crm=hubspot:1", false, 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json");
+
+            assertFalse(body(stub, "PUT", NEEDS_PATH).get("needs")
+                .has("agents"));
+            assertEquals("helper", printedJson().at("/keptAgents/0")
+                .asText());
+        }
+    }
+
+    @Test
+    void testFileWithEmptyAgentsSendsThem() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of("PUT " + NEEDS_PATH, RoutedStubApi.response(200, DRAFT)))) {
+
+            command("{\"agents\":{}}").needsSet(
+                "-", null, false, 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json");
+
+            JsonNode agents = body(stub, "PUT", NEEDS_PATH).at("/needs/agents");
+
+            assertTrue(agents.isObject());
+            assertTrue(agents.isEmpty());
+            assertEquals("", stderr.toString(StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
+    void testFileWithAgentsSendsThem() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of("PUT " + NEEDS_PATH, RoutedStubApi.response(200, DRAFT)))) {
+
+            command("{\"agents\":{\"helper\":{\"projectUuid\":\"p-1\",\"workflowUuid\":\"a-1\"}}}").needsSet(
+                "-", null, false, 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json");
+
+            JsonNode agent = body(stub, "PUT", NEEDS_PATH).at("/needs/agents/helper");
+
+            assertEquals("p-1", agent.get("projectUuid")
+                .asText());
+            assertEquals("a-1", agent.get("workflowUuid")
+                .asText());
+        }
+    }
+
+    @Test
+    void testUnknownFieldOfAnAgentIsRefused() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(Map.of())) {
+            CliException cliException = assertThrows(
+                CliException.class,
+                () -> command("{\"agents\":{\"helper\":{\"projectDeploymentId\":1}}}").needsSet(
+                    "-", null, false, 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json"));
+
+            assertTrue(cliException.getMessage()
+                .contains("the key 'projectDeploymentId' is not known"), cliException.getMessage());
+            assertTrue(stub.requests()
+                .isEmpty());
+        }
+    }
+
+    @Test
+    void testConfirmSendsTheDeploymentOfAnAgent() throws Exception {
+        String deploymentApps =
+            "[{\"id\":7,\"appId\":42,\"environment\":\"PRODUCTION\",\"projectDeploymentId\":15}]";
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + DEPLOYMENT_APPS_PATH, RoutedStubApi.response(200, deploymentApps),
+                "POST " + CONFIRMED_NEEDS_PATH, RoutedStubApi.response(
+                    200, "{\"needs\":[{\"kind\":\"AGENT\",\"key\":\"helper\",\"fillingId\":12}]}")))) {
+
+            command().confirm(
+                15L, 4, null, "helper=8", null, null, "helper=12", 42L, null, stub.host(), "btc_x", "PRODUCTION",
+                "json");
+
+            JsonNode choices = body(stub, "POST", CONFIRMED_NEEDS_PATH).get("choices");
+
+            assertEquals(12, choices.at("/agentProjectDeploymentIds/helper")
+                .asLong());
+            assertEquals(8, choices.at("/projectDeployments/helper")
+                .asLong());
+            assertEquals("AGENT", printedJson().at("/0/kind")
+                .asText());
+        }
+    }
+
+    @Test
+    void testPreviewSetSendsTheDeploymentOfAnAgent() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of("PUT " + CHOICES_PATH, RoutedStubApi.response(200, PREVIEW)))) {
+
+            command().previewSet(
+                null, null, null, null, "helper=12", 3L, null, 42L, null, stub.host(), "btc_x", "DEVELOPMENT",
+                "json");
+
+            assertEquals(12, body(stub, "PUT", CHOICES_PATH).at("/choices/agentProjectDeploymentIds/helper")
+                .asLong());
+        }
+    }
+
+    @Test
+    void testPreviewSetRefusesAnAgentDeploymentThatIsNotANumber() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(Map.of())) {
+            CliException cliException = assertThrows(
+                CliException.class,
+                () -> command().previewSet(
+                    null, null, null, null, "helper=x", null, null, 42L, null, stub.host(), "btc_x", "DEVELOPMENT",
+                    "json"));
+
+            assertEquals("Invalid --agent-deployment: 'x' of 'helper' is not an id.", cliException.getMessage());
+            assertTrue(stub.requests()
+                .isEmpty());
+        }
+    }
+
+    @Test
     void testNeedsSetWithAcceptReadsStandardInput() throws Exception {
         try (RoutedStubApi stub = RoutedStubApi.start(
             Map.of("PUT " + NEEDS_PATH, RoutedStubApi.response(200, DRAFT)))) {
@@ -256,7 +402,7 @@ class AutomationAppNeedsCommandTest {
             Map.of("PUT " + USER_AUTH_PATH, RoutedStubApi.response(200, PREVIEW)))) {
 
             command().previewSet(
-                null, null, null, null, null, "required", 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json");
+                null, null, null, null, null, null, "required", 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json");
 
             assertEquals("REQUIRED", body(stub, "PUT", USER_AUTH_PATH).get("userAuthMode")
                 .asText());
@@ -276,7 +422,7 @@ class AutomationAppNeedsCommandTest {
             CliException cliException = assertThrows(
                 CliException.class,
                 () -> command().previewSet(
-                    null, null, "crm=12", null, null, "required", 42L, null, stub.host(), "btc_x", "DEVELOPMENT",
+                    null, null, "crm=12", null, null, null, "required", 42L, null, stub.host(), "btc_x", "DEVELOPMENT",
                     "json"));
 
             assertTrue(cliException.getMessage()
@@ -303,7 +449,7 @@ class AutomationAppNeedsCommandTest {
             CliException cliException = assertThrows(
                 CliException.class,
                 () -> command().previewSet(
-                    "orders=abc", null, null, null, null, null, 42L, null, stub.host(), "btc_x", "DEVELOPMENT",
+                    "orders=abc", null, null, null, null, null, null, 42L, null, stub.host(), "btc_x", "DEVELOPMENT",
                     "json"));
 
             assertTrue(cliException.getMessage()
@@ -324,7 +470,7 @@ class AutomationAppNeedsCommandTest {
                 "POST " + CONFIRMED_NEEDS_PATH, RoutedStubApi.response(200, CONFIRMED)))) {
 
             command().confirm(
-                15L, 4, "orders=11", null, null, null, 42L, null, stub.host(), "btc_x", "PRODUCTION", "json");
+                15L, 4, "orders=11", null, null, null, null, 42L, null, stub.host(), "btc_x", "PRODUCTION", "json");
 
             JsonNode body = body(stub, "POST", CONFIRMED_NEEDS_PATH);
 
@@ -411,7 +557,7 @@ class AutomationAppNeedsCommandTest {
                 "--table", "orders=11,notes=12", "--table", "stock=13", "--connection", "crm=5", "--connection",
                 "erp=6",
                 "--deployment", "notify=7", "--deployment", "approve=8", "--api-collection", "one=9",
-                "--api-collection", "two=10"
+                "--api-collection", "two=10", "--agent-deployment", "notify=14", "--agent-deployment", "writer=15"
             };
 
             assertEquals(0, execute(connection, concat(previewSet, choices)));
@@ -420,13 +566,15 @@ class AutomationAppNeedsCommandTest {
             JsonNode expectedChoices = OBJECT_MAPPER.readTree(
                 """
                     {"tables":{"orders":11,"notes":12,"stock":13},"connections":{"crm":5,"erp":6},\
-                    "projectDeployments":{"notify":7,"approve":8},"apiCollections":{"one":9,"two":10}}""");
+                    "projectDeployments":{"notify":7,"approve":8},"apiCollections":{"one":9,"two":10},\
+                    "agentProjectDeploymentIds":{"notify":14,"writer":15}}""");
 
             assertChoicesSent(stub, expectedChoices, 1);
 
             String[] choicesWithEqualsSign = {
                 "--table=orders=11,notes=12", "--table=stock=13", "--connection=crm=5", "--connection=erp=6",
-                "--deployment=notify=7", "--deployment=approve=8", "--api-collection=one=9", "--api-collection=two=10"
+                "--deployment=notify=7", "--deployment=approve=8", "--api-collection=one=9", "--api-collection=two=10",
+                "--agent-deployment=notify=14", "--agent-deployment=writer=15"
             };
 
             assertEquals(0, execute(connection, concat(previewSet, choicesWithEqualsSign)));
@@ -508,7 +656,7 @@ class AutomationAppNeedsCommandTest {
                 "PUT " + CHOICES_PATH, RoutedStubApi.response(200, PREVIEW)))) {
 
             command().previewSet(
-                null, null, "crm=12", null, null, null, 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json");
+                null, null, "crm=12", null, null, null, null, 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json");
 
             JsonNode body = body(stub, "PUT", CHOICES_PATH);
 
@@ -578,7 +726,8 @@ class AutomationAppNeedsCommandTest {
                 "PUT " + CHOICES_PATH, RoutedStubApi.response(200, PREVIEW)))) {
 
             command().previewSet(
-                "orders=11", null, null, null, null, null, 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json");
+                "orders=11", null, null, null, null, null, null, 42L, null, stub.host(), "btc_x", "DEVELOPMENT",
+                "json");
 
             assertEquals(
                 OBJECT_MAPPER.readTree("{\"orders\":11}"), body(stub, "PUT", CHOICES_PATH).at("/choices/tables"));
@@ -670,7 +819,7 @@ class AutomationAppNeedsCommandTest {
 
         try (RoutedStubApi stub = RoutedStubApi.start(routes)) {
             command().confirm(
-                15L, 4, "orders=11", null, null, null, 42L, null, stub.host(), "btc_x", "PRODUCTION", "json");
+                15L, 4, "orders=11", null, null, null, null, 42L, null, stub.host(), "btc_x", "PRODUCTION", "json");
         }
     }
 }
