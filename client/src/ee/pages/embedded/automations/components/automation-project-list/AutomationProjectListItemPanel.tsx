@@ -9,6 +9,7 @@ import {ButtonGroup} from '@/components/ui/button-group';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {AutomationProjectConfigurationsQuery, AutomationProjectsQuery} from '@/shared/middleware/graphql';
 import {ChevronDownIcon, PlusIcon, UploadIcon} from 'lucide-react';
+import {ReactNode} from 'react';
 
 import AutomationProjectConfigurationList from '../automation-project-configuration-list/AutomationProjectConfigurationList';
 import AutomationProjectListItemTabs, {AutomationProjectListItemTabType} from './AutomationProjectListItemTabs';
@@ -31,6 +32,7 @@ interface AutomationProjectListItemPanelProps {
     onTabChange: (tab: AutomationProjectListItemTabType) => void;
     onUpdateConfigurationVersion: (configuration: AutomationProjectConfigurationType) => void;
     project: AutomationProjectType;
+    renderConfigurations?: (configurations: AutomationProjectConfigurationType[]) => ReactNode;
 }
 
 const AutomationProjectListItemPanel = ({
@@ -46,6 +48,7 @@ const AutomationProjectListItemPanel = ({
     onTabChange,
     onUpdateConfigurationVersion,
     project,
+    renderConfigurations,
 }: AutomationProjectListItemPanelProps) => (
     <AutomationProjectListItemTabs
         actions={
@@ -109,6 +112,7 @@ const AutomationProjectListItemPanel = ({
                 onPublishProject={onPublishProject}
                 onUpdateVersion={onUpdateConfigurationVersion}
                 project={project}
+                renderConfigurations={renderConfigurations}
                 showOpenInProject
             />
         }

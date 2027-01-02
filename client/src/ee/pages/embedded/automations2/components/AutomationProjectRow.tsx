@@ -30,6 +30,7 @@ import {useMemo} from 'react';
 import {twMerge} from 'tailwind-merge';
 
 import {type AutomationProjectListEntryI} from '../utils/automationProjectListEntries';
+import AutomationConfigurationRows from './AutomationConfigurationRows';
 
 const INTERACTIVE_SELECTORS = [...ROW_INTERACTIVE_SELECTORS, '[role="menu"]', 'textarea', '[role="dialog"]'];
 
@@ -250,7 +251,7 @@ const AutomationProjectRow = ({
                     </div>
 
                     <CollapsibleContent className="pr-1.5 pb-1.5 pl-12">
-                        <div className="rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary p-1.5 [&_[data-automation-configuration]_li]:pr-0 [&_[data-automation-configuration]>div:first-child]:pr-0">
+                        <div className="rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary p-1.5">
                             {open && (
                                 <AutomationProjectListItemPanel
                                     activeTab={activeTab ?? 'workflows'}
@@ -267,6 +268,16 @@ const AutomationProjectRow = ({
                                         onUpdateConfigurationVersion(project, configuration)
                                     }
                                     project={project}
+                                    renderConfigurations={(configurations) => (
+                                        <AutomationConfigurationRows
+                                            configurations={configurations}
+                                            onEdit={(configuration) => onEditConfiguration(project, configuration)}
+                                            onUpdateVersion={(configuration) =>
+                                                onUpdateConfigurationVersion(project, configuration)
+                                            }
+                                            project={project}
+                                        />
+                                    )}
                                 />
                             )}
                         </div>

@@ -8,19 +8,23 @@ type AutomationProjectType = AutomationProjectsQuery['automationProjects'][numbe
 
 interface AutomationProjectConfigurationWorkflowListProps {
     configuration: AutomationProjectConfigurationType;
+    hideTitle?: boolean;
     project: AutomationProjectType;
     showOpenInProject?: boolean;
 }
 
 const AutomationProjectConfigurationWorkflowList = ({
     configuration,
+    hideTitle = false,
     project,
     showOpenInProject = false,
 }: AutomationProjectConfigurationWorkflowListProps) => (
-    <div className="pt-3 pb-2">
-        <h3 className="flex justify-start px-3 text-sm font-semibold text-content-neutral-tertiary uppercase">
-            Workflows
-        </h3>
+    <div className={hideTitle ? undefined : 'pt-3 pb-2'}>
+        {!hideTitle && (
+            <h3 className="flex justify-start px-3 text-sm font-semibold text-content-neutral-tertiary uppercase">
+                Workflows
+            </h3>
+        )}
 
         <ul className="divide-y divide-stroke-neutral-primary">
             {configuration.workflows.map((workflow) => (
